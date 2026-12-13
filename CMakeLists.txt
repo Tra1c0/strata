@@ -29,7 +29,7 @@ add_library(strata_core STATIC
     "${CMAKE_CURRENT_BINARY_DIR}/generated/FactoryProfiles.cpp")
 
 target_include_directories(strata_core PUBLIC Source)
-target_link_libraries(strata_core PRIVATE nlohmann_json::nlohmann_json)
+target_link_libraries(strata_core PRIVATE nlohmann_json::nlohmann_json PUBLIC "$<LINK_LIBRARY:WHOLE_ARCHIVE,strata_nam>" strata_fftconv)
 target_compile_features(strata_core PUBLIC cxx_std_20)
 if (MSVC)
     target_compile_options(strata_core PRIVATE /W4 /permissive-)
@@ -126,10 +126,12 @@ add_executable(StrataTests
     tests/EditorTests.cpp
     tests/ProfileTests.cpp
     tests/Fx1Tests.cpp
+    tests/CaptureTests.cpp
     tools/strata-render/Args.cpp)
 
 target_compile_definitions(StrataTests PRIVATE
     STRATA_ASSETS_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+    STRATA_NAM_EXAMPLES="${nam_SOURCE_DIR}/example_models"
     STRATA_RENDER_EXE="$<TARGET_FILE:strata-render>")
 
 target_link_libraries(StrataTests PRIVATE SharedCode Catch2::Catch2WithMain)
