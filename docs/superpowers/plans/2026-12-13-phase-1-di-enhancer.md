@@ -140,4 +140,4 @@ Kalibrierung „dein Pickup“ aus Sitzung A und B, Saiten-Alterungsmodell aus A
 
 - `python -I -m pytest tests/python`, `ctest --preset release`, pluginval Stufe 5, CI grün.
 - Objektiv: `dimatch match` auf synthetischen Paaren (Teil A) und, sobald vorhanden, auf Lewins Aufnahmen gegen Referenz-DIs: Terzband-Abweichung vor und nach Strata-FX1 (gerendert mit `strata-render`).
-- Nur der Projektinhaber: Klang und Spielgefühl in Cubase, Blindtest.
+- Nur der Projektinhaber: Klang und Spielgefühl in der DAW, Blindtest.

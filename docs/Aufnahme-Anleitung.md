@@ -18,8 +18,8 @@ Zeitbedarf: etwa 20 Minuten pro Sitzung (beide Pickups).
 
 ## Einrichtung (einmal)
 
-1. Gitarre in den Instrumenteneingang des Focusrite, **INST** an, **AIR** aus.
-2. Cubase: neues Projekt mit **48 kHz, 24 Bit**, eine Mono-Audiospur, keine Plugins, kein EQ.
+1. Gitarre in den Instrumenteneingang des Interfaces (**INST** bzw. Hi-Z an), Klangfärbungen wie „Air“ aus.
+2. DAW: neues Projekt mit **48 kHz, 24 Bit**, eine Mono-Audiospur, keine Plugins, kein EQ.
 3. Volume- und Tone-Poti der Gitarre ganz auf.
 4. Gain so einstellen, dass deine härtesten Palm Mutes bei etwa **−12 bis −6 dBFS** liegen.
    Kein rotes Clipping.
