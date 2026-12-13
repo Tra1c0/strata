@@ -13,4 +13,9 @@ FetchContent_Declare(Catch2
     GIT_TAG v3.16.1
     GIT_SHALLOW TRUE)
 
-FetchContent_MakeAvailable(juce Catch2)
+# JSON parser for pickup profiles (official release archive, header-only)
+FetchContent_Declare(json
+    URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+    DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+
+FetchContent_MakeAvailable(juce Catch2 json)

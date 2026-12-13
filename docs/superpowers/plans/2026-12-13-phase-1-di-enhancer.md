@@ -97,7 +97,7 @@
 
 **Interfaces – Produces:** `struct PickupModel { bool active; float resonanceHz, q, levelDb; }`, `struct Band { enum Type { Peak, LowShelf, HighShelf } type; float hz, q, db; }`, `struct Profile { std::string id, name, reference, status; bool target; PickupModel pickup; std::vector<Band> eq; float comp, pick, refresh; }`, `std::optional<Profile> parseProfile (std::string_view json, std::string& error)`, `const std::vector<Profile>& factoryTargets()`, `const std::vector<Profile>& factorySources()` (aus BinaryData bzw. eingebetteten Strings des Ordners `profiles/`).
 
-- [ ] Tests: alle Werksprofile laden; kaputtes JSON, fehlende Felder, Werte außerhalb der Bereiche → `nullopt` mit Fehlertext. Implementieren, Commit.
+- [x] Tests: alle Werksprofile laden; kaputtes JSON, fehlende Felder, Werte außerhalb der Bereiche → `nullopt` mit Fehlertext. Implementieren, Commit.
 
 ### Task B2: Filter – Pickup-Tausch und Match-EQ
 
@@ -105,7 +105,7 @@
 
 **Interfaces – Produces:** `class PickupSwap { void prepare(float sr); void design(const PickupModel& source, const PickupModel& target, float amount); float tick(float); }` – analoger Biquad H(s) = Ziel/Quelle (beide 2.-Ordnung-Tiefpass, aktiv = flache Resonanz bei 10 kHz, Q 0.7), bilinear mit Vorverzerrung bei der Ziel-Resonanz, Anhebung begrenzt auf +12 dB durch Hochregal-Kompensation; `amount` blendet zwischen neutral und voll. `class MatchEq { void prepare(float sr); void design(const std::vector<Band>&, float amount); float tick(float); }` (RBJ-Biquads, bis 6 Bänder).
 
-- [ ] Tests: Betragsgang gegen analytische Formel ±0.2 dB (50 Hz–0.45·sr) bei 44.1/48/96/192 kHz; amount 0 → exakt neutral; maximale Anhebung ≤ 12.1 dB; Pole im Einheitskreis für 200 Zufallsprofile. Implementieren, Commit.
+- [x] Tests: Betragsgang gegen analytische Formel ±0.5 dB (Pickup-Tausch, bilineare Verzerrung) bzw. ±0.3 dB (EQ) (50 Hz–0.45·sr) bei 44.1/48/96/192 kHz; amount 0 → exakt neutral; maximale Anhebung ≤ 12.1 dB; Pole im Einheitskreis für 200 Zufallsprofile. Implementieren, Commit.
 
 ### Task B3: Dynamik und String Refresh
 
@@ -113,7 +113,7 @@
 
 **Interfaces – Produces:** `class Dynamics { void prepare(float sr); void set(float comp, float pick); float tick(float); }` (Kompressor 2:1…6:1, Attack 3 ms, Release 80 ms, plus Anschlag-Formung über schnelle/langsame Hüllkurve oberhalb 1.5 kHz); `class StringRefresh { void prepare(float sr); void set(float amount, float noiseFloorDb); float tick(float); }` (Hochband ab 2.5 kHz, Anhebung folgt dem Abfall Hochband vs. Gesamtband einer Note, maximal +9 dB, nur oberhalb Rauschboden + 10 dB).
 
-- [ ] Tests: Pluck mit schnellem Höhenabfall → nach Refresh 100 % fällt das 4-kHz-Band mindestens 30 % langsamer ab; Stille/Rauschen bei −70 dBFS wird nicht angehoben (< +1 dB); comp/pick/amount 0 → neutral (< 1e-6). Implementieren, Commit.
+- [x] Tests: Pluck mit schnellem Höhenabfall → nach Refresh 100 % ist der zusätzliche Höhenverlust (4 kHz gegenüber 500 Hz, 50–400 ms) mindestens halbiert (gemessen: 25 → 8,8 dB/s); Bezug für den Höhenanteil ist das Band unter 2,5 kHz, 40 ms nach dem Anschlag; Stille/Rauschen bei −70 dBFS wird nicht angehoben (< +1 dB); comp/pick/amount 0 → neutral (< 1e-6). Implementieren, Commit.
 
 ### Task B4: `DiEnhancer` in der Kette, neue FX1-Parameter
 

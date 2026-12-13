@@ -9,6 +9,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
 include(cmake/Dependencies.cmake)
+include(cmake/FactoryProfiles.cmake)
+strata_embed_profiles("${CMAKE_CURRENT_BINARY_DIR}/generated/FactoryProfiles.cpp")
 
 # ---------------------------------------------------------------------------
 # DSP core: plain C++, no JUCE. Shared by plugin, renderer and tests.
@@ -17,9 +19,16 @@ add_library(strata_core STATIC
     Source/core/Presets.cpp
     Source/core/Engine.cpp
     Source/legacy/LegacyModules.cpp
-    Source/legacy/IrDecode.cpp)
+    Source/legacy/IrDecode.cpp
+    Source/fx1/Profile.cpp
+    Source/fx1/PickupSwap.cpp
+    Source/fx1/MatchEq.cpp
+    Source/fx1/Dynamics.cpp
+    Source/fx1/StringRefresh.cpp
+    "${CMAKE_CURRENT_BINARY_DIR}/generated/FactoryProfiles.cpp")
 
 target_include_directories(strata_core PUBLIC Source)
+target_link_libraries(strata_core PRIVATE nlohmann_json::nlohmann_json)
 target_compile_features(strata_core PUBLIC cxx_std_20)
 if (MSVC)
     target_compile_options(strata_core PRIVATE /W4 /permissive-)
@@ -114,6 +123,8 @@ add_executable(StrataTests
     tests/ProcessorTests.cpp
     tests/RenderArgsTests.cpp
     tests/EditorTests.cpp
+    tests/ProfileTests.cpp
+    tests/Fx1Tests.cpp
     tools/strata-render/Args.cpp)
 
 target_compile_definitions(StrataTests PRIVATE
