@@ -62,12 +62,14 @@ public:
 
 private:
     strata::Values currentValues() const;
+    bool restoreState (const void* data, int sizeInBytes);
 
     juce::AudioProcessorValueTreeState state;
     std::array<std::atomic<float>*, strata::Count> raw {};
     juce::AudioParameterBool* bypass = nullptr;
 
     strata::IrExchange impulses;
+    juce::CriticalSection impulseWriteLock; // hosts may save or load state off the message thread
     strata::Tuner tunerState;
     strata::Engine engine { impulses, tunerState };
     strata::DemoLoop demo;

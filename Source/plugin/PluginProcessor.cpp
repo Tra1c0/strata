@@ -22,6 +22,7 @@ StrataProcessor::StrataProcessor()
     for (int i = 0; i < strata::Count; ++i)
         raw[(size_t) i] = state.getRawParameterValue (strata::defs[(size_t) i].id);
     bypass = dynamic_cast<juce::AudioParameterBool*> (state.getParameter ("bypass"));
+    engine.prepare (48000.0f); // safe defaults even if a host processes before prepareToPlay
 }
 
 strata::Values StrataProcessor::currentValues() const
@@ -126,6 +127,7 @@ bool StrataProcessor::loadImpulse (const juce::File& file, juce::String& error)
     }
     const auto name = file.getFileName().toStdString().substr (0, sizeof (ir.name) - 1);
     std::copy (name.begin(), name.end(), ir.name);
+    const juce::ScopedLock lock (impulseWriteLock);
     impulses.publish (ir);
     return true;
 }
@@ -137,8 +139,8 @@ void StrataProcessor::selectSlot (int slot)
     getStateInformation (slots[(size_t) slotIndex]);
     if (slots[(size_t) slot].isEmpty())
         slots[(size_t) slot] = slots[(size_t) slotIndex];
-    setStateInformation (slots[(size_t) slot].getData(), (int) slots[(size_t) slot].getSize());
-    slotIndex = slot;
+    if (restoreState (slots[(size_t) slot].getData(), (int) slots[(size_t) slot].getSize()))
+        slotIndex = slot;
 }
 
 void StrataProcessor::copyToOtherSlot()
@@ -158,7 +160,11 @@ void StrataProcessor::getStateInformation (juce::MemoryBlock& destData)
     root.setProperty ("program", program.load(), nullptr);
     root.appendChild (state.copyState(), nullptr);
 
-    const auto& ir = impulses.current();
+    strata::Impulse ir;
+    {
+        const juce::ScopedLock lock (impulseWriteLock);
+        ir = impulses.current();
+    }
     juce::ValueTree impulse (impulseType);
     impulse.setProperty ("name", juce::String::fromUTF8 (ir.name), nullptr);
     impulse.setProperty ("length", (int) ir.length, nullptr);
@@ -172,20 +178,25 @@ void StrataProcessor::getStateInformation (juce::MemoryBlock& destData)
 
 void StrataProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
+    restoreState (data, sizeInBytes);
+}
+
+bool StrataProcessor::restoreState (const void* data, int sizeInBytes)
+{
     if (data == nullptr || sizeInBytes <= 0)
-        return;
+        return false;
     const auto xml = getXmlFromBinary (data, sizeInBytes);
     if (xml == nullptr)
-        return;
+        return false;
     const auto root = juce::ValueTree::fromXml (*xml);
     if (! root.hasType (rootType) || (int) root.getProperty ("version", 0) != stateVersion)
-        return;
+        return false;
     const auto params = root.getChildWithName (state.state.getType());
     if (! params.isValid())
-        return;
+        return false;
     const int index = (int) root.getProperty ("program", 0);
     if (index < 0 || index >= strata::ProgramCount)
-        return;
+        return false;
 
     strata::Impulse ir;
     const auto impulse = root.getChildWithName (impulseType);
@@ -196,19 +207,23 @@ void StrataProcessor::setStateInformation (const void* data, int sizeInBytes)
         if (length < 0 || length > (int) ir.data.size()
             || ! samples.fromBase64Encoding (impulse.getProperty ("data").toString())
             || samples.getSize() != (size_t) length * sizeof (float))
-            return;
+            return false;
         std::memcpy (ir.data.data(), samples.getData(), samples.getSize());
         for (int i = 0; i < length; ++i)
             if (! std::isfinite (ir.data[(size_t) i]) || std::abs (ir.data[(size_t) i]) > 4.0f)
-                return;
+                return false;
         ir.length = (uint32_t) length;
         const auto name = impulse.getProperty ("name").toString().toStdString().substr (0, sizeof (ir.name) - 1);
         std::copy (name.begin(), name.end(), ir.name);
     }
 
     state.replaceState (params);
-    impulses.publish (ir);
+    {
+        const juce::ScopedLock lock (impulseWriteLock);
+        impulses.publish (ir);
+    }
     program.store (index);
+    return true;
 }
 
 juce::AudioProcessor* JUCE_CALLTYPE createPluginFilter()
