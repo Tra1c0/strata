@@ -64,6 +64,8 @@ void Footer::setTunerVisible (bool shown)
     tunerShown = shown;
     for (auto* button : { &a, &b, &copy })
         button->setVisible (! shown);
+    if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
+        demo.setVisible (! shown);
     note.clear();
     repaint();
 }
@@ -118,10 +120,10 @@ void Footer::paint (juce::Graphics& g)
     {
         const int param = i ? Output : Input;
         const int x = i ? 739 : 98;
-        g.setFont (theme::font (12, true));
+        g.setFont (theme::font (theme::labelSize, true));
         g.setColour (theme::dim);
         g.drawText (i ? "OUTPUT" : "INPUT", x, 17, 100, 20, juce::Justification::centredLeft);
-        g.setFont (theme::font (13, true));
+        g.setFont (theme::font (theme::readoutSize, true));
         g.setColour (theme::pale);
         g.drawText (format (param, bindings.value (param)), x + 182, 17, 104, 20, juce::Justification::centredRight);
 
@@ -137,7 +139,7 @@ void Footer::paint (juce::Graphics& g)
 
     if (tunerShown)
     {
-        g.setFont (theme::font (17, true));
+        g.setFont (theme::font (theme::tunerSize, true));
         g.setColour (theme::pale);
         g.drawText (note.isEmpty() ? "Play a single string" : note, 418, 38 - 14, 283, 28, juce::Justification::centred);
         g.setColour (theme::sliderTrack);

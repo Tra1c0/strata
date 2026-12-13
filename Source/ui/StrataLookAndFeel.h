@@ -26,6 +26,7 @@ public:
     juce::Font getComboBoxFont (juce::ComboBox&) override;
     void positionComboBoxText (juce::ComboBox&, juce::Label&) override;
     juce::Font getPopupMenuFont() override;
+    void drawCornerResizer (juce::Graphics&, int w, int h, bool mouseOver, bool dragging) override;
 
     // Shared drawing helpers, also used by the painted regions of the editor.
     static void drawPowerIcon (juce::Graphics&, juce::Point<float> centre, juce::Colour);

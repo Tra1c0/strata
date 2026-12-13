@@ -36,10 +36,12 @@ StrataEditor::StrataEditor (StrataProcessor& p)
     tooltips = std::make_unique<juce::TooltipWindow> (this, 700);
     showSection (Section::FX1);
 
+    // Read the remembered scale first: setting the limits resizes the still empty editor
+    // to the minimum, and resized() would overwrite the remembered value.
+    const float scale = juce::jlimit (0.75f, 2.0f, processor.editorScale);
     setResizable (true, true);
     setResizeLimits (840, 515, 2240, 1372);
     getConstrainer()->setFixedAspectRatio ((double) theme::width / (double) theme::height);
-    const float scale = juce::jlimit (0.75f, 2.0f, processor.editorScale);
     setSize (juce::roundToInt ((float) theme::width * scale), juce::roundToInt ((float) theme::height * scale));
     startTimerHz (30);
 }
@@ -100,6 +102,11 @@ int StrataEditor::switchState() const
 }
 
 void StrataEditor::timerCallback()
+{
+    refreshFromState();
+}
+
+void StrataEditor::refreshFromState()
 {
     const int switches = switchState();
     if (switches != lastSwitches)

@@ -14,6 +14,7 @@ void setupRotary (juce::Slider& s)
     s.setRotaryParameters (juce::degreesToRadians (227.0f), juce::degreesToRadians (493.0f), true);
     s.setVelocityModeParameters (0.35, 1, 0.0, true, juce::ModifierKeys::shiftModifier);
     s.setMouseCursor (juce::MouseCursor::UpDownResizeCursor);
+    s.setMouseDragSensitivity (185); // pixels for the full range, as in the prototype
 }
 } // namespace
 
@@ -82,10 +83,10 @@ void Fader::resized()
 
 void Fader::paint (juce::Graphics& g)
 {
-    g.setFont (theme::font (12, true));
+    g.setFont (theme::font (theme::labelSize, true));
     g.setColour (theme::pale);
     g.drawFittedText (defs[(size_t) param].name, 0, 0, getWidth(), 20, juce::Justification::centred, 1);
-    g.setFont (theme::font (12));
+    g.setFont (theme::font (theme::labelSize));
     g.setColour (theme::dim);
     g.drawFittedText (format (param, (float) slider.getValue()), 0, 293, getWidth(), 20, juce::Justification::centred, 1);
 }
@@ -113,10 +114,10 @@ void MixSlider::resized()
 
 void MixSlider::paint (juce::Graphics& g)
 {
-    g.setFont (theme::font (13, true));
+    g.setFont (theme::font (theme::readoutSize, true));
     g.setColour (theme::pale);
     g.drawFittedText (caption, 0, 0, 86, getHeight(), juce::Justification::centredLeft, 1);
-    g.setFont (theme::font (14, true));
+    g.setFont (theme::font (theme::mixValueSize, true));
     g.drawFittedText (format (param, (float) slider.getValue()), 345, 0, 77, getHeight(), juce::Justification::centred, 1);
 }
 } // namespace strata

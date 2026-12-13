@@ -59,8 +59,8 @@ void StrataLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
     const float r = small ? 19.0f : 37.0f;
     const float angle = 137.0f + 266.0f * sliderPos;
 
-    disc (g, c.translated (0, 6), r + 4, juce::Colours::black.withAlpha (72 / 255.0f));
-    disc (g, c.translated (0, 3), r + 2, juce::Colours::black.withAlpha (138 / 255.0f));
+    disc (g, c.translated (0, 6), r + 4, theme::knobShadowFar);
+    disc (g, c.translated (0, 3), r + 2, theme::knobShadowNear);
     if (! small)
         for (int i = 0; i <= 30; ++i)
         {
@@ -73,7 +73,7 @@ void StrataLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
     arc (g, c, r + 5, 137, 266, theme::knobTrack, trackWidth);
     if (sliderPos > 0)
         arc (g, c, r + 5, 137, sliderPos * 266, hot ? theme::emberHot : theme::ember, trackWidth);
-    bevel (g, c, r, juce::Colour (0xff797d80), juce::Colour (0xff111215), 67);
+    bevel (g, c, r, theme::knobRimLight, theme::knobRimDark, 67);
     disc (g, c, r - 1, theme::knobFace);
     if (! small)
     {
@@ -84,8 +84,8 @@ void StrataLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
             g.drawLine (juce::Line<float> (onCircle (c, r - 4, a), onCircle (c, r - 1, a)), 1.0f);
         }
     }
-    bevel (g, c, r - 3, juce::Colour (0xff53575a), juce::Colour (0xff17191b), 59);
-    bevel (g, c, r - 4, juce::Colour (0xff303337), juce::Colour (0xff191b1e), 75);
+    bevel (g, c, r - 3, theme::knobCapLight, theme::knobCapDark, 59);
+    bevel (g, c, r - 4, theme::knobTopLight, theme::knobTopDark, 75);
     g.setColour (theme::pale);
     g.drawLine (juce::Line<float> (onCircle (c, r * 0.48f, angle), onCircle (c, r - 4, angle)), small ? 2.0f : 3.0f);
 
@@ -123,6 +123,7 @@ void StrataLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w
         g.setColour (theme::ember);
         g.drawLine (cx, mid, cx, sliderPos, 3.0f);
         drawBox (g, { cx - 16, sliderPos - 13, 32, 26 }, theme::faderCap, hot ? theme::ember : theme::faderCapEdge);
+        g.setColour (theme::ember);
         g.drawLine (cx - 15, sliderPos, cx + 15, sliderPos, 2.0f);
         return;
     }
@@ -156,14 +157,14 @@ void StrataLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
 
 void StrataLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
 {
-    g.setFont (theme::font (theme::buttonSize, true));
-    g.setColour (b.getToggleState() ? theme::ember : theme::pale);
     auto area = b.getLocalBounds().reduced (2, 0);
     if (b.getProperties().getWithDefault ("power", false))
     {
         drawPowerIcon (g, { 18.0f, (float) b.getHeight() * 0.5f }, b.getToggleState() ? theme::ember : theme::dim);
         area.removeFromLeft (22);
     }
+    g.setFont (theme::font (theme::buttonSize, true));
+    g.setColour (b.getToggleState() ? theme::ember : theme::pale);
     g.drawFittedText (b.getButtonText(), area, juce::Justification::centred, 1);
 }
 
@@ -197,7 +198,17 @@ void StrataLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& 
 
 juce::Font StrataLookAndFeel::getPopupMenuFont()
 {
-    return theme::font (15, true);
+    return theme::font (theme::menuSize, true);
+}
+
+void StrataLookAndFeel::drawCornerResizer (juce::Graphics& g, int w, int h, bool mouseOver, bool dragging)
+{
+    g.setColour (mouseOver || dragging ? theme::ember : theme::line);
+    for (int i = 1; i <= 3; ++i)
+    {
+        const float d = (float) i * 4.0f;
+        g.drawLine ((float) w - d, (float) h - 2.0f, (float) w - 2.0f, (float) h - d, 1.0f);
+    }
 }
 
 void StrataLookAndFeel::drawPowerIcon (juce::Graphics& g, juce::Point<float> c, juce::Colour colour)

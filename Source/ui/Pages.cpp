@@ -68,7 +68,7 @@ void StageBackdrop::paint (juce::Graphics& g)
             else p.lineTo (x, y);
         }
         g.setColour (j % 6 ? theme::fieldLine.withAlpha (32 / 255.0f) : theme::fieldAccent.withAlpha (55 / 255.0f));
-        g.strokePath (p, juce::PathStrokeType (0.68f));
+        g.strokePath (p, juce::PathStrokeType (1.0f)); // GDI+ drew 0.68 px pens at full 1 px strength
     }
     if (art.isValid())
     {
@@ -128,6 +128,8 @@ Page::Page (int i, StrataProcessor& p, Bindings& b)
             boost.setTooltip (tooltipFor (Boost));
             gate.onStateChange = [this] { gate.setButtonText (gate.getToggleState() ? "GATE ON" : "GATE OFF"); };
             boost.onStateChange = [this] { boost.setButtonText (boost.getToggleState() ? "BOOST ON" : "BOOST OFF"); };
+            gate.onStateChange();
+            boost.onStateChange();
             gate.setBounds (937, 235, 116, 40);
             boost.setBounds (937, 291, 116, 40);
             break;
@@ -237,6 +239,7 @@ void Page::refresh()
         for (auto* child : getChildren())
             if (child != &power && child != &backdrop)
                 child->setAlpha (alpha);
+        repaint();
     }
     const auto note = noteText();
     if (note != lastNote)
@@ -248,7 +251,7 @@ void Page::refresh()
 
 void Page::paintEqCurve (juce::Graphics& g)
 {
-    g.setColour (theme::line);
+    g.setColour (theme::line.withMultipliedAlpha (dimmedAlpha));
     for (int j = 0; j <= 4; ++j)
         g.drawLine (35, 151.0f + (float) j * 33, 428, 151.0f + (float) j * 33, 1.0f);
     juce::Point<float> pts[8];
@@ -267,9 +270,9 @@ void Page::paintEqCurve (juce::Graphics& g)
         const auto p0 = pts[std::max (0, j - 1)], p1 = pts[j], p2 = pts[j + 1], p3 = pts[std::min (7, j + 2)];
         curve.cubicTo (p1 + (p2 - p0) * t, p2 - (p3 - p1) * t, p2);
     }
-    g.setColour (theme::ember);
+    g.setColour (theme::ember.withMultipliedAlpha (dimmedAlpha));
     g.strokePath (curve, juce::PathStrokeType (2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (theme::pale);
+    g.setColour (theme::pale.withMultipliedAlpha (dimmedAlpha));
     for (auto p : pts)
         g.fillEllipse (p.x - 4, p.y - 4, 8, 8);
 }
@@ -290,9 +293,10 @@ void Page::paintOverChildren (juce::Graphics& g)
     g.setFont (theme::font (theme::titleSize, true));
     g.drawText (titles[index], 33, 54 - 24, 342, 48, juce::Justification::centredLeft);
 
+    // Everything below dims with the controls when the section is off; the title stays.
     if (categories[index][0] != 0)
     {
-        g.setColour (theme::dim);
+        g.setColour (theme::dim.withMultipliedAlpha (dimmedAlpha));
         g.setFont (theme::font (theme::categorySize, true));
         g.drawText (categories[index], 42, 359 - 10, 379, 20, juce::Justification::centred);
     }
@@ -300,10 +304,10 @@ void Page::paintOverChildren (juce::Graphics& g)
         paintEqCurve (g);
     if (index == 5)
     {
-        g.setColour (theme::dim);
-        g.setFont (theme::font (13, true));
+        g.setColour (theme::dim.withMultipliedAlpha (dimmedAlpha));
+        g.setFont (theme::font (theme::readoutSize, true));
         g.drawText ("CHORUS    /    DELAY    /    REVERB", 31, 372 - 12, 402, 24, juce::Justification::centred);
-        g.setColour (theme::ember);
+        g.setColour (theme::ember.withMultipliedAlpha (dimmedAlpha));
         g.setFont (theme::font (theme::noteSize));
         g.drawText ("Stereo", 31, 400 - 12, 402, 24, juce::Justification::centred);
     }
@@ -311,15 +315,15 @@ void Page::paintOverChildren (juce::Graphics& g)
     // Descriptive line in the bottom row.
     struct Note { int x, w; float size; juce::Justification just; };
     const Note notes[] = { { 0, 0, 0, juce::Justification::centred },
-                           { 505, 572, 15, juce::Justification::centred },
-                           { 509, 566, 15, juce::Justification::centred },
+                           { 505, 572, theme::noteLargeSize, juce::Justification::centred },
+                           { 509, 566, theme::noteLargeSize, juce::Justification::centred },
                            { 658, 420, theme::noteSize, juce::Justification::centredLeft },
                            { 505, 572, theme::noteSize, juce::Justification::centred },
                            { 936, 146, theme::noteSize, juce::Justification::centred } };
     const auto& n = notes[index];
     if (n.w > 0)
     {
-        g.setColour (theme::dim);
+        g.setColour (theme::dim.withMultipliedAlpha (dimmedAlpha));
         g.setFont (theme::font (n.size));
         g.drawText (lastNote, n.x, rowY - 12, n.w, 24, n.just, true);
     }

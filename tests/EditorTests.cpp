@@ -21,6 +21,20 @@ TEST_CASE ("every parameter has exactly one control in the editor", "[editor]")
     REQUIRE (editor.attachedParameterCount() == Count);
 }
 
+TEST_CASE ("editor opens at the remembered size", "[editor][review]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    {
+        StrataEditor editor (p);
+        REQUIRE (editor.getWidth() == 1120);
+        REQUIRE (editor.getHeight() == 686);
+        editor.setSize (1456, 892);
+    }
+    StrataEditor reopened (p);
+    REQUIRE (reopened.getWidth() == 1456);
+}
+
 TEST_CASE ("sections can be shown and switched off from the tabs", "[editor]")
 {
     juce::ScopedJuceInitialiser_GUI gui;
@@ -74,6 +88,33 @@ TEST_CASE ("render editor pages to images", "[.snapshot]")
         out.truncate();
         REQUIRE (png.writeImageToStream (image, out));
     }
+    auto shot = [&] (const juce::String& name)
+    {
+        juce::PNGImageFormat format;
+        juce::FileOutputStream out (dir.getChildFile (name + ".png"));
+        out.setPosition (0);
+        out.truncate();
+        editor.repaint();
+        REQUIRE (format.writeImageToStream (editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f), out));
+    };
+    auto set = [&] (int param, float value)
+    {
+        auto* prm = p.parameters().getParameter (defs[(size_t) param].id);
+        prm->setValueNotifyingHost (prm->convertTo0to1 (value));
+    };
+    // States: solo badge on another page, a switched-off section, pedal off.
+    set (Solo, 1);
+    editor.showSection (Section::Amp);
+    shot ("8-amp-solo");
+    set (Solo, 0);
+    set (Head, 0);
+    editor.refreshFromState(); // normally the editor timer applies the dimming
+    shot ("9-amp-off");
+    set (Head, 1);
+    set (Boost, 0);
+    editor.showSection (Section::FX2);
+    shot ("10-fx2-boost-off");
+
     editor.setSize (840, 515);
     juce::PNGImageFormat png;
     juce::FileOutputStream small (dir.getChildFile ("7-small-fx1.png"));

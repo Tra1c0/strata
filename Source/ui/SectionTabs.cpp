@@ -9,7 +9,7 @@ namespace
 {
 constexpr const char* tabNames[] = { "FX 1", "FX 2", "AMP", "CAB", "EQ", "FX 3" };
 constexpr float tabWidth = (float) theme::width / 6.0f;
-const juce::Rectangle<int> soloBadge { 105, 30, 64, 23 };
+const juce::Rectangle<int> soloBadge { 105, 41, 64, 23 }; // 117 on the canvas
 } // namespace
 
 void drawSectionIcon (juce::Graphics& g, int id, juce::Point<float> c, juce::Colour colour)
@@ -65,6 +65,23 @@ SectionTabs::SectionTabs (Bindings& b) : bindings (b)
 {
     setTitle ("Sections");
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    setWantsKeyboardFocus (true);
+}
+
+bool SectionTabs::keyPressed (const juce::KeyPress& key)
+{
+    if (key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey)
+    {
+        const int next = juce::jlimit (0, 5, current + (key == juce::KeyPress::leftKey ? -1 : 1));
+        if (onSelect) onSelect (next);
+        return true;
+    }
+    if (key == juce::KeyPress::spaceKey || key == juce::KeyPress::returnKey)
+    {
+        if (onToggle) onToggle (current); // keyboard counterpart of the right-click
+        return true;
+    }
+    return false;
 }
 
 void SectionTabs::setActive (int index)
@@ -117,6 +134,11 @@ void SectionTabs::paint (juce::Graphics& g)
         }
         if (i < 5)
             StrataLookAndFeel::drawArrow (g, { x + tabWidth - 4, 34 }, 1, theme::tabArrow);
+    }
+    if (hasKeyboardFocus (false))
+    {
+        g.setColour (theme::ember.withAlpha (0.7f));
+        g.drawRect (juce::Rectangle<float> ((float) current * tabWidth + 1, 2, tabWidth - 2, 63), 1.2f);
     }
     if (bindings.value (Solo) > 0.5f && current != 0)
     {

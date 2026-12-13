@@ -5,11 +5,23 @@
 namespace strata
 {
 // Slider that redraws when keyboard focus arrives or leaves, so the focus ring shows.
+// Ctrl-click resets to the default value, as in the prototype.
 class FocusSlider final : public juce::Slider
 {
 public:
     void focusGained (FocusChangeType) override { repaint(); }
     void focusLost (FocusChangeType) override { repaint(); }
+    void mouseDown (const juce::MouseEvent& e) override
+    {
+        if (e.mods.isCtrlDown() && isDoubleClickReturnEnabled())
+        {
+            setValue (getDoubleClickReturnValue(), juce::sendNotificationSync);
+            return;
+        }
+        juce::Slider::mouseDown (e);
+    }
+    // The slider lays itself out with the look-and-feel it has when sized; redo it once it has a parent.
+    void parentHierarchyChanged() override { resized(); }
 };
 
 // Rotary control with the parameter name and value under it (or a bare small knob).

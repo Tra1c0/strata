@@ -25,6 +25,9 @@ public:
 
     int attachedParameterCount() const { return bindings.count(); }
 
+    // Updates everything that follows parameter values, meters and the tuner (runs at 30 Hz).
+    void refreshFromState();
+
 private:
     void timerCallback() override;
     int switchState() const;

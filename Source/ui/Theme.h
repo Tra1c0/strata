@@ -62,6 +62,14 @@ inline const juce::Colour knobTickMinor { 0xff57595b };
 inline const juce::Colour knobTickMajor { 0xff868788 };
 inline const juce::Colour knobTrack { 0xff404349 };
 inline const juce::Colour knobFace { 0xff181a1c };
+inline const juce::Colour knobRimLight { 0xff797d80 };
+inline const juce::Colour knobRimDark { 0xff111215 };
+inline const juce::Colour knobCapLight { 0xff53575a };
+inline const juce::Colour knobCapDark { 0xff17191b };
+inline const juce::Colour knobTopLight { 0xff303337 };
+inline const juce::Colour knobTopDark { 0xff191b1e };
+inline const juce::Colour knobShadowFar = juce::Colours::black.withAlpha (72 / 255.0f);
+inline const juce::Colour knobShadowNear = juce::Colours::black.withAlpha (138 / 255.0f);
 inline const juce::Colour knobKnurl { 0xff494c50 };
 inline const juce::Colour sliderTrack { 0xff494c50 };
 inline const juce::Colour meterTrack { 0xff313438 };
@@ -85,4 +93,12 @@ inline constexpr float categorySize = 11; // label above a selector
 inline constexpr float selectorSize = 16; // selector text
 inline constexpr float buttonSize = 12;   // button labels
 inline constexpr float noteSize = 14;     // descriptive line under the controls
+inline constexpr float noteLargeSize = 15; // descriptive line on FX2 and AMP
+inline constexpr float logoSize = 24;     // "S T R A T A"
+inline constexpr float presetSize = 15;   // program name
+inline constexpr float labelSize = 12;    // small bold labels: program number, INPUT/OUTPUT, fader bands
+inline constexpr float readoutSize = 13;  // bold readouts: trim values, mix caption
+inline constexpr float mixValueSize = 14; // mix slider value
+inline constexpr float tunerSize = 17;    // tuner note read-out
+inline constexpr float menuSize = 15;     // popup menu items
 } // namespace strata::theme

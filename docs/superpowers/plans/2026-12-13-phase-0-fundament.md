@@ -160,16 +160,16 @@ globale Leiste. Danach ui-consistency:planning, implementing, verifying; vor „
 Checkliste – Strata-Editor (6 Seiten) gegen „Rig-Seite“ (Kopf, Reiter, Bühne links, Bedienfeld rechts, Fußleiste) – von
 Prototyp 0.2, 1 Familie ohne weitere Mitglieder (neues Projekt), gelesen 2026-12-13:
 
-- [ ] Seitenhalter – ein Inhalt im Raster 1120 × 686, per Transform skaliert (0.75–2.0; S/M/L = 0.85/1.0/1.3), Seitenverhältnis fest – Referenz (Ebene 3)
-- [ ] Kopfleiste 76 px – Logo; Preset-Leiste mit Pfeilen, Nummer, Name, Änderungs-Stern und Aufklappliste; Laden/Speichern (`.strata`); TUNER; AUDIO SET nur im Standalone (öffnet den JUCE-Audiodialog; im VST3 die Kennung „V S T 3“); BYPASS mit Power-Symbol, aktiv in Ember – Referenz
-- [ ] Reiterzeile 68 px – 6 gleich breite Reiter mit Symbol und Namen, aktiv: warmer Verlauf und 3 px Ember-Unterstrich; Sektion aus: Symbol durchgestrichen, Name gedimmt; Pfeil zwischen Reitern; Rechtsklick schaltet die Sektion – Referenz, Rechtsklick aus der Spec (Petrucci-Aufbau)
-- [ ] Bühne links 463 px – Titel 32 px fett, Power-Taste 43 × 40 daneben (an: Ember auf dunklem Rot), Feldlinien-Hintergrund, Blender-Bild 435 × 276, Auswahlfeld 331 × 47 mit Kategorie darüber (FX1–CAB); EQ: Kurve + FLATTEN EQ; FX3: Beschriftung – Referenz
-- [ ] Bedienfeld rechts – 3 × 2 Drehregler-Raster (Abstand 202 / 169 px; Name 15 px fett, Wert 13 px gedimmt), Trennlinie bei y 514, untere Zeile je Seite: DI MIX-Schieber + DI SOLO; GATE/BOOST-Tasten; Modellbeschreibung; LOAD IR + IR-Name; DECAY-Schieber – Referenz
-- [ ] EQ-Seite – 8 senkrechte Fader im Abstand 73 px mit Skala, Bandname oben, Wert unten – Referenz
-- [ ] Fußleiste 79 px – INPUT kleiner Regler, Wert, Pegelbalken links; A / B / COPY A > B in der Mitte, bei TUNER stattdessen Note, Hz, Cent; OUTPUT gespiegelt rechts – Referenz
-- [ ] Bedienung – Regler senkrecht ziehen, Shift fein, Mausrad, Doppelklick = Standardwert, Hover färbt Ember; jede Änderung als Host-Geste über APVTS-Attachments; nur Standalone: DEMO-Schalter neben AUDIO SET – Referenz-Verhalten (Prototyp-Schnellstart, Teil 03); Demo aus der Spec
-- [ ] Farben, Schrift, Maße nur über `Source/ui/Theme.h` (neu, einziger Ort, Werte aus `editor.cpp`) – Vorschlag, da kein Theme
-- [ ] nicht übernommen: GDI+-Zeichenroutinen, Trefferliste, eigene Fenster-/Tastaturbehandlung (JUCE-Komponenten, LookAndFeel und Attachments statt dessen)
+- [x] Seitenhalter – ein Inhalt im Raster 1120 × 686, per Transform skaliert (0.75–2.0, Ziehen an der Ecke; Größe bleibt je Instanz gemerkt), Seitenverhältnis fest – Referenz (Ebene 3); S/M/L-Tasten entfallen (kein Platz im Referenz-Layout)
+- [x] Kopfleiste 76 px – Logo; Preset-Leiste mit Pfeilen, Nummer, Name, Änderungs-Stern und Aufklappliste; Laden/Speichern (`.strata`); TUNER; AUDIO SET nur im Standalone (öffnet den JUCE-Audiodialog; im VST3 die Kennung „V S T 3“); BYPASS mit Power-Symbol, aktiv in Ember – Referenz
+- [x] Reiterzeile 69 px – 6 gleich breite Reiter mit Symbol und Namen, aktiv: warmer Verlauf und 3 px Ember-Unterstrich; Sektion aus: Symbol durchgestrichen, Name gedimmt; Pfeil zwischen Reitern; Rechtsklick schaltet die Sektion – Referenz, Rechtsklick aus der Spec (Petrucci-Aufbau)
+- [x] Bühne links 463 px – Titel 32 px fett, Power-Taste 43 × 40 daneben (an: Ember auf dunklem Rot), Feldlinien-Hintergrund, Blender-Bild 435 × 276, Auswahlfeld 331 × 47 mit Kategorie darüber (FX1–CAB); EQ: Kurve + FLATTEN EQ; FX3: Beschriftung – Referenz
+- [x] Bedienfeld rechts – 3 × 2 Drehregler-Raster (Abstand 202 / 169 px; Name 15 px fett, Wert 13 px gedimmt), Trennlinie bei y 514, untere Zeile je Seite: DI MIX-Schieber + DI SOLO; GATE/BOOST-Tasten; Modellbeschreibung; LOAD IR + IR-Name; DECAY-Schieber – Referenz
+- [x] EQ-Seite – 8 senkrechte Fader im Abstand 73 px mit Skala, Bandname oben, Wert unten – Referenz
+- [x] Fußleiste 79 px – INPUT kleiner Regler, Wert, Pegelbalken links; A / B / COPY A > B in der Mitte, bei TUNER stattdessen Note, Hz, Cent; OUTPUT gespiegelt rechts – Referenz
+- [x] Bedienung – Regler senkrecht ziehen, Shift fein, Mausrad, Doppelklick = Standardwert, Hover färbt Ember; jede Änderung als Host-Geste über APVTS-Attachments; nur Standalone: DEMO-Schalter in der Fußleiste rechts neben COPY (im Kopf kein Platz) – Referenz-Verhalten (Prototyp-Schnellstart, Teil 03); Demo aus der Spec
+- [x] Farben, Schrift und Bereichsmaße nur über `Source/ui/Theme.h` (Feinkoordinaten im Basisraster bleiben Literale aus der Referenz) (neu, einziger Ort, Werte aus `editor.cpp`) – Vorschlag, da kein Theme
+- [x] nicht übernommen: GDI+-Zeichenroutinen, Trefferliste, eigene Fenster-/Tastaturbehandlung (JUCE-Komponenten, LookAndFeel und Attachments statt dessen)
 
 **Files:**
 - Modify: `Source/plugin/PluginEditor.h/.cpp`, `Source/plugin/PluginProcessor.h/.cpp` (A/B-Speicher)

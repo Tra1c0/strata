@@ -24,6 +24,20 @@ PresetBar::PresetBar (StrataProcessor& p) : processor (p)
 {
     setTitle ("Program");
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    setWantsKeyboardFocus (true);
+}
+
+bool PresetBar::keyPressed (const juce::KeyPress& key)
+{
+    const int current = processor.getCurrentProgram();
+    if (key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey)
+    {
+        const int step = key == juce::KeyPress::leftKey ? ProgramCount - 1 : 1;
+        processor.setCurrentProgram ((current + step) % ProgramCount);
+        repaint();
+        return true;
+    }
+    return false;
 }
 
 PresetBar::Zone PresetBar::zoneAt (juce::Point<int> pos) const
@@ -49,7 +63,8 @@ bool PresetBar::modified() const
 
 void PresetBar::paint (juce::Graphics& g)
 {
-    StrataLookAndFeel::drawBox (g, getLocalBounds().toFloat(), theme::presetFace, theme::presetEdge);
+    StrataLookAndFeel::drawBox (g, getLocalBounds().toFloat(), theme::presetFace,
+                                hasKeyboardFocus (false) ? theme::ember : theme::presetEdge);
     StrataLookAndFeel::drawArrow (g, { 21, 21 }, -1, hover == Zone::Previous ? theme::ember : theme::pale);
     StrataLookAndFeel::drawArrow (g, { 383, 21 }, 1, hover == Zone::Next ? theme::ember : theme::pale);
     g.setColour (theme::line);
@@ -57,10 +72,10 @@ void PresetBar::paint (juce::Graphics& g)
     g.drawLine (362, 8, 362, 34, 1.0f);
 
     const int index = processor.getCurrentProgram();
-    g.setFont (theme::font (12, true));
+    g.setFont (theme::font (theme::labelSize, true));
     g.setColour (theme::ember);
     g.drawText (juce::String (index + 1).paddedLeft ('0', 2), 55, 0, 28, 42, juce::Justification::centredLeft);
-    g.setFont (theme::font (15, true));
+    g.setFont (theme::font (theme::presetSize, true));
     g.setColour (hover == Zone::Name ? theme::ember : theme::pale);
     const auto name = juce::String (programName (index)) + (modified() ? "  *" : "");
     g.drawText (name, 95, 0, 235, 42, juce::Justification::centredLeft, true);
@@ -210,11 +225,11 @@ void Header::paint (juce::Graphics& g)
         g.fillPath (p);
     }
     g.setColour (theme::pale);
-    g.setFont (theme::font (24, true));
+    g.setFont (theme::font (theme::logoSize, true));
     g.drawText ("S T R A T A", 78, 12, 180, 48, juce::Justification::centredLeft);
     if (! standalone)
     {
-        g.setFont (theme::font (12, true));
+        g.setFont (theme::font (theme::labelSize, true));
         g.setColour (theme::dim);
         g.drawText ("V S T 3", 889, 20, 92, 36, juce::Justification::centred);
     }
