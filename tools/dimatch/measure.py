@@ -18,6 +18,10 @@ AUDIO_SUFFIXES = {".wav", ".flac", ".mp3", ".aif", ".aiff", ".ogg"}
 class Harmonics:
     freqs: np.ndarray      # Hz of each found partial, in order
     levels_db: np.ndarray  # level relative to the note's total harmonic power
+    total_db: float = -200.0  # total harmonic power in dBFS (window-normalised)
+
+    def absolute_db(self) -> np.ndarray:
+        return self.levels_db + self.total_db
 
 
 @dataclass
@@ -55,8 +59,10 @@ def third_octaves(lo: float = 80.0, hi: float = 16000.0) -> np.ndarray:
     return 1000.0 * 2 ** (k / 3)
 
 
-def harmonics(audio: Audio, note: Note, count: int = 40, window_ms: float = 300.0) -> Harmonics:
+def harmonics(audio: Audio, note: Note, count: int | None = None, window_ms: float = 300.0) -> Harmonics:
     rate = audio.rate
+    if count is None:  # every partial up to the analysed bandwidth, at most 160
+        count = int(np.clip(min(audio.fmax, 16000.0) / note.f0, 1, 160))
     a = note.start + int(0.01 * rate)
     b = min(note.end, a + int(window_ms / 1000 * rate))
     seg = audio.samples[a:b].astype(np.float64)
@@ -93,7 +99,9 @@ def harmonics(audio: Audio, note: Note, count: int = 40, window_ms: float = 300.
         return Harmonics(np.zeros(0), np.zeros(0))
     power = np.array(power)
     levels = 10 * np.log10(power / power.sum())
-    return Harmonics(np.array(freqs), levels)
+    # scale so a full-scale sine reads 0 dBFS: peak of a Hann-windowed sine is A * sum(win) / 2
+    total = 10 * np.log10(power.sum() / (win.sum() / 2) ** 2 + 1e-30)
+    return Harmonics(np.array(freqs), levels, float(total))
 
 
 def decay_rates(audio: Audio, note: Note, bands=DECAY_BANDS, seconds: float = 1.5,

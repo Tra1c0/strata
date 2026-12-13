@@ -6,15 +6,23 @@ from scipy.signal import bilinear, lfilter
 
 
 def pluck(midi: float, rate: int, seconds: float, brightness: float = 0.5, decay: float = 2.0,
-          seed: int = 0) -> np.ndarray:
-    """Karplus-Strong string. brightness 0..1 shapes excitation and loop filter, decay = T60 in seconds."""
+          seed: int = 0, position: float | None = None) -> np.ndarray:
+    """Karplus-Strong string. brightness 0..1 shapes excitation and loop filter, decay = T60 in seconds.
+
+    With `position` (0..0.5, fraction of the string length) the string starts from a triangular
+    pick shape plus a little noise, like a real pick; without it from a noise burst."""
     f0 = 440.0 * 2 ** ((midi - 69) / 12)
     n = len_samples = int(seconds * rate)
     period = rate / f0
     # Loop: delay N plus a two-tap averager (half a sample) -> N = period - 0.5
     delay = max(2, int(round(period - 0.5)))
     rng = np.random.default_rng(seed)
-    burst = rng.uniform(-1, 1, delay)
+    if position is None:
+        burst = rng.uniform(-1, 1, delay)
+    else:
+        k = max(1, int(round(position * delay)))
+        shape = np.concatenate([np.linspace(0, 1, k, endpoint=False), np.linspace(1, 0, delay - k)])
+        burst = shape - shape.mean() + 0.05 * rng.uniform(-1, 1, delay)
     # Darker excitation for low brightness: one-pole lowpass over the burst
     a = 0.15 + 0.8 * (1 - brightness)
     burst = lfilter([1 - a], [1, -a], burst)
