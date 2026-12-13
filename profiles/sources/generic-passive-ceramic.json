@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "kind": "source",
+  "id": "generic-passive-ceramic",
+  "name": "Passive ceramic (generic)",
+  "reference": "Typical loaded high-output ceramic humbucker. Estimated.",
+  "status": "draft",
+  "pickup": {
+    "type": "passive",
+    "resonanceHz": 2600,
+    "q": 2.4,
+    "levelDb": 0
+  },
+  "eq": [],
+  "dynamics": {
+    "comp": 0,
+    "pick": 0
+  },
+  "refresh": 0.0
+}

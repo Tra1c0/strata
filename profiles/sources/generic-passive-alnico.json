@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "kind": "source",
+  "id": "generic-passive-alnico",
+  "name": "Passive alnico (generic)",
+  "reference": "Typical loaded alnico humbucker. Estimated.",
+  "status": "draft",
+  "pickup": {
+    "type": "passive",
+    "resonanceHz": 3200,
+    "q": 2.2,
+    "levelDb": 0
+  },
+  "eq": [],
+  "dynamics": {
+    "comp": 0,
+    "pick": 0
+  },
+  "refresh": 0.0
+}

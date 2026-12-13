@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "kind": "target",
+  "id": "bright-high-output",
+  "name": "Bright High Output",
+  "reference": "Seymour Duncan Nazgul bridge (13.6 kOhm, ceramic). Dealer data: resonant peak 4.75 kHz; rest estimated.",
+  "status": "draft",
+  "pickup": {
+    "type": "passive",
+    "resonanceHz": 4750,
+    "q": 1.8,
+    "levelDb": 2
+  },
+  "eq": [
+    {
+      "type": "lowshelf",
+      "hz": 100,
+      "q": 0.7,
+      "db": -1.5
+    }
+  ],
+  "dynamics": {
+    "comp": 0.2,
+    "pick": 0.45
+  },
+  "refresh": 0.0
+}

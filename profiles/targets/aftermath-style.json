@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "kind": "target",
+  "id": "aftermath-style",
+  "name": "Aftermath Style",
+  "reference": "Bare Knuckle Aftermath bridge (14.7 kOhm, ceramic). No published resonance; estimated.",
+  "status": "draft",
+  "pickup": {
+    "type": "passive",
+    "resonanceHz": 3400,
+    "q": 2.0,
+    "levelDb": 2
+  },
+  "eq": [
+    {
+      "type": "lowshelf",
+      "hz": 100,
+      "q": 0.7,
+      "db": -2.0
+    },
+    {
+      "type": "peak",
+      "hz": 1000,
+      "q": 0.9,
+      "db": 2.0
+    },
+    {
+      "type": "highshelf",
+      "hz": 6000,
+      "q": 0.7,
+      "db": 1.0
+    }
+  ],
+  "dynamics": {
+    "comp": 0.2,
+    "pick": 0.5
+  },
+  "refresh": 0.0
+}

@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "kind": "target",
+  "id": "classic-active-81",
+  "name": "Classic Active 81",
+  "reference": "EMG 81. Published resonance values disagree (1.63 kHz / 2.25 kHz); 2.25 kHz used, rest estimated.",
+  "status": "draft",
+  "pickup": {
+    "type": "active",
+    "resonanceHz": 2250,
+    "q": 1.3,
+    "levelDb": 5
+  },
+  "eq": [
+    {
+      "type": "lowshelf",
+      "hz": 120,
+      "q": 0.7,
+      "db": -1.0
+    },
+    {
+      "type": "peak",
+      "hz": 1200,
+      "q": 0.8,
+      "db": 1.5
+    }
+  ],
+  "dynamics": {
+    "comp": 0.55,
+    "pick": 0.3
+  },
+  "refresh": 0.0
+}

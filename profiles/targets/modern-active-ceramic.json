@@ -1,0 +1,39 @@
+{
+  "format": 1,
+  "kind": "target",
+  "id": "modern-active-ceramic",
+  "name": "Modern Active C",
+  "reference": "Fishman Fluence Modern Ceramic, voice 1. Dealer data names 720 Hz for voice 1; everything else estimated.",
+  "status": "draft",
+  "pickup": {
+    "type": "active",
+    "resonanceHz": 10000,
+    "q": 0.75,
+    "levelDb": 4
+  },
+  "eq": [
+    {
+      "type": "lowshelf",
+      "hz": 120,
+      "q": 0.7,
+      "db": -1.5
+    },
+    {
+      "type": "peak",
+      "hz": 720,
+      "q": 0.9,
+      "db": 2.0
+    },
+    {
+      "type": "highshelf",
+      "hz": 7000,
+      "q": 0.7,
+      "db": 1.0
+    }
+  ],
+  "dynamics": {
+    "comp": 0.45,
+    "pick": 0.4
+  },
+  "refresh": 0.0
+}

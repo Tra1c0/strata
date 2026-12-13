@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "kind": "source",
+  "id": "generic-active",
+  "name": "Active (generic)",
+  "reference": "Typical active humbucker with onboard preamp. Estimated.",
+  "status": "draft",
+  "pickup": {
+    "type": "active",
+    "resonanceHz": 9000,
+    "q": 0.8,
+    "levelDb": 0
+  },
+  "eq": [],
+  "dynamics": {
+    "comp": 0,
+    "pick": 0
+  },
+  "refresh": 0.0
+}

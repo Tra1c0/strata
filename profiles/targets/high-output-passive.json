@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "kind": "target",
+  "id": "high-output-passive",
+  "name": "High Output Passive",
+  "reference": "DiMarzio D Activator bridge. Tone guide B 5.5 / LM 5.5 / HM 6.5 / T 4.0; values estimated from it.",
+  "status": "draft",
+  "pickup": {
+    "type": "passive",
+    "resonanceHz": 3000,
+    "q": 2.0,
+    "levelDb": 2
+  },
+  "eq": [
+    {
+      "type": "peak",
+      "hz": 1800,
+      "q": 1.0,
+      "db": 1.5
+    },
+    {
+      "type": "highshelf",
+      "hz": 5000,
+      "q": 0.7,
+      "db": -1.5
+    }
+  ],
+  "dynamics": {
+    "comp": 0.2,
+    "pick": 0.4
+  },
+  "refresh": 0.0
+}

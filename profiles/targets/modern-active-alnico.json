@@ -1,0 +1,33 @@
+{
+  "format": 1,
+  "kind": "target",
+  "id": "modern-active-alnico",
+  "name": "Modern Active A",
+  "reference": "Fishman Fluence Modern Alnico, voice 1. Dealer data names 630 Hz; everything else estimated.",
+  "status": "draft",
+  "pickup": {
+    "type": "active",
+    "resonanceHz": 10000,
+    "q": 0.75,
+    "levelDb": 3
+  },
+  "eq": [
+    {
+      "type": "peak",
+      "hz": 630,
+      "q": 0.9,
+      "db": 1.5
+    },
+    {
+      "type": "highshelf",
+      "hz": 8000,
+      "q": 0.7,
+      "db": 1.5
+    }
+  ],
+  "dynamics": {
+    "comp": 0.35,
+    "pick": 0.35
+  },
+  "refresh": 0.0
+}

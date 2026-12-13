@@ -1,0 +1,27 @@
+{
+  "format": 1,
+  "kind": "target",
+  "id": "active-57-66",
+  "name": "Active Warm 57/66",
+  "reference": "EMG 57/66. No published response data; estimated from the warmer, fuller voicing.",
+  "status": "draft",
+  "pickup": {
+    "type": "active",
+    "resonanceHz": 3000,
+    "q": 1.2,
+    "levelDb": 4
+  },
+  "eq": [
+    {
+      "type": "peak",
+      "hz": 250,
+      "q": 0.9,
+      "db": 1.5
+    }
+  ],
+  "dynamics": {
+    "comp": 0.4,
+    "pick": 0.3
+  },
+  "refresh": 0.0
+}
