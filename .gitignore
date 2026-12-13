@@ -11,4 +11,4 @@ CMakeUserPresets.json
 *.wav
 *.mp3
 *.flac
-!/tests/fixtures/**
+!/tests/data/**
