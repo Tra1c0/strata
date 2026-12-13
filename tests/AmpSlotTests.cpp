@@ -279,3 +279,36 @@ TEST_CASE ("large host blocks render like small ones", "[amp]")
     };
     REQUIRE (render (2048) == render (128));
 }
+
+TEST_CASE ("a capture posted during a crossfade still arrives", "[amp][review]")
+{
+    amp::AmpSlot slot;
+    slot.prepare (48000);
+    slot.captures().post (example ("wavenet.nam"));
+    const auto in = noiseSignal (48000);
+    auto b = example ("lstm.nam");
+    auto c = example ("wavenet.nam");
+    runSlot (slot, flatCapture(), in, [&] (size_t i)
+    {
+        if (i == 4800) slot.captures().post (std::move (b));
+        if (i == 4800 + 160) slot.captures().post (std::move (c)); // B is still fading in
+    });
+    REQUIRE (slot.playing() != nullptr);
+    REQUIRE (slot.playing()->info().name != "Test LSTM");
+}
+
+TEST_CASE ("unload during a crossfade still unloads", "[amp][review]")
+{
+    amp::AmpSlot slot;
+    slot.prepare (48000);
+    slot.captures().post (example ("wavenet.nam"));
+    const auto in = noiseSignal (48000);
+    auto b = example ("lstm.nam");
+    const auto out = runSlot (slot, flatCapture(), in, [&] (size_t i)
+    {
+        if (i == 4800) slot.captures().post (std::move (b));
+        if (i == 4800 + 160) slot.unload();
+    });
+    REQUIRE (slot.playing() == nullptr);
+    REQUIRE (std::equal (out.end() - 480, out.end(), in.end() - 480)); // dry again
+}

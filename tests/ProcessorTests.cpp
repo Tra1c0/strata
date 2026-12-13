@@ -255,3 +255,19 @@ TEST_CASE ("version 1 state still loads", "[processor][capture]")
     REQUIRE (b.getCurrentProgram() == 3);
     REQUIRE_FALSE (b.hasCapture());
 }
+
+TEST_CASE ("captures play at rates the engine clamps", "[processor][capture][review]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    p.prepareToPlay (22050.0, 128);
+    juce::String error;
+    REQUIRE (p.loadCapture (namExample ("wavenet.nam"), error));
+    auto input = responseInput();
+    input.resize (128 * 40);
+    const auto out = renderProcessor (p, input);
+    // A dry pass-through would equal the legacy-free chain without the amp; the capture changes it.
+    p.unloadCapture();
+    const auto dry = renderProcessor (p, input);
+    REQUIRE (maxAbsDelta (out, dry) > 1.0e-3f);
+}

@@ -141,25 +141,24 @@ bool StrataProcessor::loadImpulse (const juce::File& file, juce::String& error)
 }
 
 // ------------------------------------------------------------------------------- captures
-StrataProcessor::PreparedCapture StrataProcessor::prepareCapture (const juce::String& json, const juce::String& fileName,
-                                                                   strata::amp::Quality q, juce::String& error) const
+double StrataProcessor::engineRate() const
+{
+    return juce::jlimit (32000.0, 192000.0, rate.load());
+}
+
+StrataProcessor::PreparedCapture StrataProcessor::buildCapture (const juce::String& json, const juce::String& fileName,
+                                                                 strata::amp::Quality q, double sampleRate, bool cal,
+                                                                 double dbu, juce::String& error)
 {
     PreparedCapture p;
-    bool cal;
-    double dbu;
-    {
-        const juce::ScopedLock lock (captureLock);
-        cal = calibrate;
-        dbu = interfaceDbu;
-    }
     // Calibration needs the capture's own input level, so the model is read twice when it is on.
     std::string message;
-    auto built = strata::amp::Capture::load (json.toStdString(), rate.load(), q, 0.0, message);
+    auto built = strata::amp::Capture::load (json.toStdString(), sampleRate, q, 0.0, message);
     if (built != nullptr && cal)
     {
         const double trim = strata::amp::calibrationDb (built->info(), true, dbu);
         if (trim != 0.0)
-            built = strata::amp::Capture::load (json.toStdString(), rate.load(), q, trim, message);
+            built = strata::amp::Capture::load (json.toStdString(), sampleRate, q, trim, message);
     }
     if (built == nullptr)
     {
@@ -173,6 +172,19 @@ StrataProcessor::PreparedCapture StrataProcessor::prepareCapture (const juce::St
     return p;
 }
 
+StrataProcessor::PreparedCapture StrataProcessor::prepareCapture (const juce::String& json, const juce::String& fileName,
+                                                                   strata::amp::Quality q, juce::String& error) const
+{
+    bool cal;
+    double dbu;
+    {
+        const juce::ScopedLock lock (captureLock);
+        cal = calibrate;
+        dbu = interfaceDbu;
+    }
+    return buildCapture (json, fileName, q, engineRate(), cal, dbu, error);
+}
+
 void StrataProcessor::commitCapture (PreparedCapture prepared, bool selectModel)
 {
     if (prepared.capture == nullptr)
@@ -183,9 +195,10 @@ void StrataProcessor::commitCapture (PreparedCapture prepared, bool selectModel)
         captureFile = prepared.fileName;
         captureMeta = prepared.capture->info();
         quality = prepared.quality;
-        if (std::abs (prepared.capture->hostRate() - rate.load()) > 0.5)
+        if (std::abs (prepared.capture->hostRate() - engineRate()) > 0.5)
         {
-            rebuildCapture(); // the sample rate changed while it was being built
+            builtRate = 0; // the sample rate changed while it was being built
+            rebuildCapture();
         }
         else
         {
@@ -203,13 +216,13 @@ void StrataProcessor::rebuildCapture()
 {
     const juce::ScopedLock lock (captureLock);
     engine.amp().captures().collect();
-    if (captureJson.isEmpty() || builtRate == rate.load())
+    if (captureJson.isEmpty() || builtRate == engineRate())
         return;
     juce::String error;
     auto prepared = prepareCapture (captureJson, captureFile, quality, error);
     if (prepared.capture == nullptr)
         return;
-    builtRate = rate.load();
+    builtRate = engineRate();
     reportLatency (prepared.capture->latency());
     engine.amp().captures().post (std::move (prepared.capture));
 }
@@ -272,13 +285,17 @@ bool StrataProcessor::loadCapture (const juce::File& file, juce::String& error)
 
 void StrataProcessor::loadCaptureAsync (const juce::File& file, std::function<void (const juce::String&)> done)
 {
+    // Everything the worker needs is copied now; it never touches the processor.
     const auto q = captureQuality();
-    juce::Thread::launch ([this, file, q, done, guard = alive]
+    const double sampleRate = engineRate();
+    const bool cal = calibrationEnabled();
+    const double dbu = interfaceLevelDbu();
+    juce::Thread::launch ([this, file, q, sampleRate, cal, dbu, done, guard = alive]
     {
         juce::String text, error;
         PreparedCapture prepared;
         if (guard->load() && readCaptureFile (file, text, error))
-            prepared = prepareCapture (text, file.getFileName(), q, error);
+            prepared = buildCapture (text, file.getFileName(), q, sampleRate, cal, dbu, error);
         auto shared = std::make_shared<PreparedCapture> (std::move (prepared));
         juce::MessageManager::callAsync ([this, shared, error, done, guard]
         {

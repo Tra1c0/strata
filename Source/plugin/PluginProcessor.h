@@ -56,6 +56,12 @@ public:
     };
     PreparedCapture prepareCapture (const juce::String& json, const juce::String& fileName,
                                     strata::amp::Quality quality, juce::String& error) const;
+    // The same without touching the processor: safe on a worker thread that may outlive it.
+    static PreparedCapture buildCapture (const juce::String& json, const juce::String& fileName,
+                                         strata::amp::Quality quality, double sampleRate, bool calibrated,
+                                         double interfaceDbu, juce::String& error);
+    // The rate the engine runs at (the host rate, clamped like Engine::prepare).
+    double engineRate() const;
     // Plays a prepared capture (crossfade), selects the "Capture" amp model and reports latency.
     void commitCapture (PreparedCapture prepared, bool selectModel = true);
 

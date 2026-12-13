@@ -84,13 +84,20 @@ float AmpSlot::toneTick (float x)
 
 void AmpSlot::process (Chunk& chunk, const Values& v)
 {
+    adopt();
     if ((int) v[Model] != CaptureModel)
     {
+        // Captures keep arriving while a prototype amp plays; no crossfade is audible here.
+        if (fading)
+        {
+            fading = false;
+            handoff.retire (old);
+            old = nullptr;
+        }
         legacyAmp.process (chunk, v);
         return;
     }
 
-    adopt();
     const int n = chunk.n;
     float* io = chunk.ch[0];
     if (current == nullptr && ! fading)
