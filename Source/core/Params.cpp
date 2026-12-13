@@ -1,0 +1,89 @@
+#include "core/Params.h"
+
+#include <cstdio>
+
+namespace strata
+{
+namespace
+{
+constexpr const char* choices[4][4] = {
+    { "Ceramic 8", "Alnico V", "Active bridge", nullptr },
+    { "Vector OD", "Hard clip", "Clean boost", nullptr },
+    { "Obsidian HG", "Copper Lead", "Glass Clean", nullptr },
+    { "Grind  /  4x12", "Fire  /  4x12", "Lead  /  2x12", "User IR" },
+};
+} // namespace
+
+Values defaults()
+{
+    Values v {};
+    for (int i = 0; i < Count; ++i)
+        v[(size_t) i] = defs[(size_t) i].def;
+    return v;
+}
+
+const char* option (int param, int index)
+{
+    const int row = param == Pickup ? 0 : param == PedalType ? 1 : param == Model ? 2 : param == Cabinet ? 3 : -1;
+    if (row >= 0)
+        return (index >= 0 && index < 4 && choices[row][index] != nullptr) ? choices[row][index] : "";
+    return index ? "On" : "Off";
+}
+
+std::string format (int param, float value)
+{
+    const auto& d = defs[(size_t) param];
+    if (d.steps)
+        return option (param, (int) d.limit (value));
+
+    char text[48];
+    if (param == Rate)
+        std::snprintf (text, sizeof text, "%.2f Hz", value);
+    else if (param == Decay)
+        std::snprintf (text, sizeof text, "%.1f s", value);
+    else if (d.min < 0)
+        std::snprintf (text, sizeof text, "%+.1f dB", value);
+    else if (param == HighCut || param == Resonance)
+        std::snprintf (text, sizeof text, "%.2f kHz", value * 0.001f);
+    else
+        std::snprintf (text, sizeof text, "%.0f %s", value, d.unit);
+    return text;
+}
+
+Section sectionOf (int param)
+{
+    if (param <= Solo)
+        return Section::Global;
+    switch (param)
+    {
+        case Enhance: return Section::FX1;
+        case Pedals: return Section::FX2;
+        case Head: return Section::Amp;
+        case Speaker: return Section::Cab;
+        case Equalizer: return Section::EQ;
+        case Post: return Section::FX3;
+        default: break;
+    }
+    if (param <= Blend) return Section::FX1;
+    if (param <= PedalType) return Section::FX2;
+    if (param <= Master) return Section::Amp;
+    if (param <= CabMix) return Section::Cab;
+    if (param <= Band8) return Section::EQ;
+    return Section::FX3;
+}
+
+int sectionSwitch (Section section)
+{
+    switch (section)
+    {
+        case Section::FX1: return Enhance;
+        case Section::FX2: return Pedals;
+        case Section::Amp: return Head;
+        case Section::Cab: return Speaker;
+        case Section::EQ: return Equalizer;
+        case Section::FX3: return Post;
+        case Section::Global: break;
+    }
+    return -1;
+}
+} // namespace strata

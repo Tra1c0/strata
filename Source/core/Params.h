@@ -1,0 +1,122 @@
+#pragma once
+
+// Parameter table of the Strata signal chain. Order, ranges and defaults are taken
+// unchanged from the 0.2 prototype (reference/strata-0.2/rig.h) so the legacy port
+// renders identically. New modules will extend this table in later phases.
+
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <string>
+
+namespace strata
+{
+enum Param : int
+{
+    Input, Output, Bypass, Solo,
+    Enhance, Pedals, Head, Speaker, Equalizer, Post,
+    Pickup, Tight, Body, Resonance, Attack, Comp, Neural, Blend,
+    Gate, Threshold, Release, Boost, Drive, Tone, Level, PedalType,
+    Model, Gain, Bass, Mid, Treble, Presence, Master,
+    Cabinet, LowCut, HighCut, Focus, Room, CabLevel, CabMix,
+    Band1, Band2, Band3, Band4, Band5, Band6, Band7, Band8,
+    Chorus, Rate, Delay, TimeMs, Feedback, Reverb, Decay,
+    Count
+};
+
+struct Definition
+{
+    const char* id;   // stable host-facing identifier
+    const char* name; // display name
+    const char* unit;
+    float min, max, def;
+    int steps = 0;    // 0 = continuous, 1 = switch, >1 = choice with steps+1 entries
+
+    float limit (float v) const
+    {
+        v = std::isfinite (v) ? std::clamp (v, min, max) : def;
+        return steps ? std::round (v) : v;
+    }
+    float norm (float v) const { return (limit (v) - min) / (max - min); }
+    float plain (float v) const { return limit (min + v * (max - min)); }
+};
+
+inline constexpr std::array<Definition, Count> defs {{
+    { "input", "Input", "dB", -24, 24, 0 },
+    { "output", "Output", "dB", -36, 12, -6 },
+    { "bypass", "Bypass", "", 0, 1, 0, 1 },
+    { "di_solo", "DI solo", "", 0, 1, 0, 1 },
+    { "fx1_on", "DI enhancer", "", 0, 1, 1, 1 },
+    { "fx2_on", "Pedals", "", 0, 1, 1, 1 },
+    { "amp_on", "Amp", "", 0, 1, 1, 1 },
+    { "cab_on", "Cab", "", 0, 1, 1, 1 },
+    { "eq_on", "EQ", "", 0, 1, 1, 1 },
+    { "fx3_on", "Post FX", "", 0, 1, 1, 1 },
+    { "di_pickup", "Pickup profile", "", 0, 2, 0, 2 },
+    { "di_tight", "Tightness", "%", 0, 100, 62 },
+    { "di_body", "Body", "dB", -6, 6, 1.2f },
+    { "di_resonance", "Resonance", "Hz", 1300, 5200, 3450 },
+    { "di_attack", "Attack", "%", 0, 100, 53 },
+    { "di_comp", "Compression", "%", 0, 100, 36 },
+    { "di_neural", "Neural layer", "%", 0, 100, 48 },
+    { "di_mix", "DI mix", "%", 0, 100, 75 },
+    { "gate_on", "Gate", "", 0, 1, 1, 1 },
+    { "gate_threshold", "Threshold", "dB", -85, -20, -54 },
+    { "gate_release", "Release", "ms", 5, 160, 29 },
+    { "pedal_on", "Boost", "", 0, 1, 1, 1 },
+    { "pedal_drive", "Drive", "%", 0, 100, 12 },
+    { "pedal_tone", "Tone", "%", 0, 100, 62 },
+    { "pedal_level", "Level", "dB", -12, 15, 4 },
+    { "pedal_type", "Pedal", "", 0, 2, 0, 2 },
+    { "amp_model", "Amp model", "", 0, 2, 0, 2 },
+    { "amp_gain", "Gain", "%", 0, 100, 53 },
+    { "amp_bass", "Bass", "dB", -10, 10, -1 },
+    { "amp_mid", "Mid", "dB", -10, 10, 1.5f },
+    { "amp_treble", "Treble", "dB", -10, 10, 1 },
+    { "amp_presence", "Presence", "dB", -8, 8, 1.4f },
+    { "amp_master", "Master", "dB", -24, 6, -3 },
+    { "cab_model", "Cabinet", "", 0, 3, 0, 3 },
+    { "cab_lowcut", "Low cut", "Hz", 25, 200, 65 },
+    { "cab_highcut", "High cut", "Hz", 3500, 15000, 8600 },
+    { "cab_micedge", "Mic edge", "%", 0, 100, 32 },
+    { "cab_room", "Room", "%", 0, 100, 6 },
+    { "cab_level", "Cab level", "dB", -18, 12, 0 },
+    { "cab_mix", "Cab mix", "%", 0, 100, 100 },
+    { "eq_80", "80 Hz", "dB", -12, 12, 1 },
+    { "eq_160", "160 Hz", "dB", -12, 12, 0 },
+    { "eq_320", "320 Hz", "dB", -12, 12, -2.5f },
+    { "eq_640", "640 Hz", "dB", -12, 12, 0 },
+    { "eq_1k25", "1.25 kHz", "dB", -12, 12, 1 },
+    { "eq_2k5", "2.5 kHz", "dB", -12, 12, 1.5f },
+    { "eq_5k", "5 kHz", "dB", -12, 12, -1 },
+    { "eq_10k", "10 kHz", "dB", -12, 12, -1 },
+    { "chorus_mix", "Chorus", "%", 0, 100, 0 },
+    { "chorus_rate", "Rate", "Hz", 0.1f, 5, 0.65f },
+    { "delay_mix", "Delay", "%", 0, 100, 0 },
+    { "delay_time", "Time", "ms", 30, 950, 375 },
+    { "delay_feedback", "Feedback", "%", 0, 82, 28 },
+    { "reverb_mix", "Reverb", "%", 0, 100, 5 },
+    { "reverb_decay", "Decay", "s", 0.3f, 6, 1.2f },
+}};
+
+using Values = std::array<float, Count>;
+
+Values defaults();
+
+// Label of entry `index` of a choice or switch parameter.
+const char* option (int param, int index);
+
+// Display text of a value, e.g. "3.45 kHz", "+1.2 dB", "Ceramic 8".
+std::string format (int param, float value);
+
+enum class Section { Global, FX1, FX2, Amp, Cab, EQ, FX3 };
+
+Section sectionOf (int param);
+
+// The on/off parameter of a section (Enhance ... Post). Global has none and returns -1.
+int sectionSwitch (Section section);
+
+inline float db (float x) { return std::pow (10.0f, x * 0.05f); }
+inline float mix (float x, float y, float a) { return x + (y - x) * a; }
+inline float sanitize (float v) { return std::isfinite (v) ? std::clamp (v, -16.0f, 16.0f) : 0.0f; }
+} // namespace strata
