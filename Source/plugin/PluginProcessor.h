@@ -1,5 +1,6 @@
 #pragma once
 
+#include "amp/AmpSlot.h"
 #include "core/Engine.h"
 #include "plugin/DemoLoop.h"
 
@@ -9,7 +10,7 @@ class StrataProcessor final : public juce::AudioProcessor
 {
 public:
     StrataProcessor();
-    ~StrataProcessor() override = default;
+    ~StrataProcessor() override;
 
     void prepareToPlay (double sampleRate, int samplesPerBlock) override;
     void releaseResources() override {}
@@ -44,6 +45,39 @@ public:
     juce::String impulseName() const;
     const strata::Impulse& impulse() const { return impulses.current(); }
 
+    // ---- Amp captures (.nam). Message thread unless noted.
+
+    // A capture built for the current sample rate, not yet playing. Any thread.
+    struct PreparedCapture
+    {
+        std::unique_ptr<strata::amp::Capture> capture;
+        juce::String json, fileName;
+        strata::amp::Quality quality = strata::amp::Quality::Full;
+    };
+    PreparedCapture prepareCapture (const juce::String& json, const juce::String& fileName,
+                                    strata::amp::Quality quality, juce::String& error) const;
+    // Plays a prepared capture (crossfade), selects the "Capture" amp model and reports latency.
+    void commitCapture (PreparedCapture prepared, bool selectModel = true);
+
+    bool loadCaptureText (const juce::String& json, const juce::String& fileName, juce::String& error,
+                          bool selectModel = true);
+    bool loadCapture (const juce::File& file, juce::String& error);
+    // Reads and builds on a worker thread, then commits on the message thread and calls `done`
+    // with an empty string or an error message.
+    void loadCaptureAsync (const juce::File& file, std::function<void (const juce::String&)> done);
+    void unloadCapture();
+
+    bool hasCapture() const;
+    juce::String captureName() const;
+    strata::amp::CaptureInfo captureInfo() const;
+    strata::amp::Quality captureQuality() const;
+    void setCaptureQuality (strata::amp::Quality quality);
+
+    // Input calibration: trims the capture input by interfaceDbu - the capture's input level.
+    void setCalibration (bool enabled, double interfaceDbu);
+    bool calibrationEnabled() const;
+    double interfaceLevelDbu() const;
+
     strata::Tuner& tuner() { return tunerState; }
     float inputPeak() const { return engine.inputPeak(); }
     float outputPeak() const { return engine.outputPeak(); }
@@ -62,6 +96,8 @@ public:
 
 private:
     strata::Values currentValues() const;
+    void rebuildCapture();
+    void reportLatency (int samples);
     bool restoreState (const void* data, int sizeInBytes);
 
     juce::AudioProcessorValueTreeState state;
@@ -77,7 +113,16 @@ private:
     std::atomic<int> program { 0 };
     std::array<juce::MemoryBlock, 2> slots;
     int slotIndex = 0;
-    double rate = 48000.0;
+    std::atomic<double> rate { 48000.0 };
+
+    juce::CriticalSection captureLock; // guards the fields below and serialises posts to the engine
+    juce::String captureJson, captureFile;
+    strata::amp::CaptureInfo captureMeta;
+    strata::amp::Quality quality = strata::amp::Quality::Full;
+    bool calibrate = false;
+    double interfaceDbu = 12.0;
+    double builtRate = 0;
+    std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StrataProcessor)
 };

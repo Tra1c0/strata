@@ -114,7 +114,7 @@ TEST_CASE ("handoff passes objects without losing any", "[amp]")
     destroyed = 0;
     {
         Handoff<Item> h;
-        std::atomic<bool> done { false };
+        std::atomic<bool> done { false }, finished { false };
         std::thread reader ([&]
         {
             Item* held = nullptr;
@@ -124,8 +124,10 @@ TEST_CASE ("handoff passes objects without losing any", "[amp]")
                     h.retire (held);
                     held = next;
                 }
-            while (h.take() == nullptr && held != nullptr && h.hasPending()) {}
-            h.retire (held); // trash may be full: the destructor collects either way
+            while (! h.canRetire())
+                std::this_thread::yield();
+            h.retire (held);
+            finished = true;
         });
         for (int i = 0; i < 1000; ++i)
         {
@@ -133,6 +135,8 @@ TEST_CASE ("handoff passes objects without losing any", "[amp]")
             h.collect();
         }
         done = true;
+        while (! finished.load())
+            h.collect();
         reader.join();
         h.collect();
     }

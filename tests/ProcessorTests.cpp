@@ -139,3 +139,119 @@ TEST_CASE ("a broken impulse file is rejected and the old one stays", "[processo
     REQUIRE (p.impulse().length == 2);
     REQUIRE_FALSE (p.loadImpulse (juce::File ("C:/does/not/exist.wav"), error));
 }
+
+// ------------------------------------------------------------------------------- captures
+namespace
+{
+juce::File namExample (const char* name)
+{
+    return juce::File (juce::String (STRATA_NAM_EXAMPLES)).getChildFile (name);
+}
+
+// Renders `input` (mono) through the processor in 128-sample blocks; returns the left channel.
+std::vector<float> renderProcessor (StrataProcessor& p, const std::vector<float>& input)
+{
+    std::vector<float> out (input.size());
+    juce::MidiBuffer midi;
+    for (size_t j = 0; j + 128 <= input.size(); j += 128)
+    {
+        juce::AudioBuffer<float> buffer (2, 128);
+        buffer.copyFrom (0, 0, input.data() + j, 128);
+        buffer.copyFrom (1, 0, input.data() + j, 128);
+        p.processBlock (buffer, midi);
+        std::copy (buffer.getReadPointer (0), buffer.getReadPointer (0) + 128, out.begin() + (long) j);
+    }
+    return out;
+}
+} // namespace
+
+TEST_CASE ("processor loads a capture and switches to it", "[processor][capture]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    p.prepareToPlay (48000.0, 128);
+    juce::String error;
+    REQUIRE (p.loadCapture (namExample ("lstm.nam"), error));
+    REQUIRE (p.hasCapture());
+    REQUIRE (p.captureName() == "Test LSTM");
+    REQUIRE ((int) valueOf (p, Model) == amp::CaptureModel);
+    REQUIRE (p.getLatencySamples() == 0);
+}
+
+TEST_CASE ("processor reports resampling latency", "[processor][capture]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    p.prepareToPlay (44100.0, 128);
+    juce::String error;
+    REQUIRE (p.loadCapture (namExample ("lstm.nam"), error));
+    REQUIRE (p.getLatencySamples() > 0);
+    p.prepareToPlay (48000.0, 128);
+    REQUIRE (p.getLatencySamples() == 0);
+    p.unloadCapture();
+    REQUIRE (p.getLatencySamples() == 0);
+}
+
+TEST_CASE ("processor rejects a broken capture and keeps the old one", "[processor][capture]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    juce::String error;
+    REQUIRE (p.loadCapture (namExample ("wavenet.nam"), error));
+    const auto name = p.captureName();
+    REQUIRE_FALSE (p.loadCaptureText ("{\"architecture\":\"LSTM\"}", "bad.nam", error));
+    REQUIRE (error.isNotEmpty());
+    REQUIRE_FALSE (p.loadCapture (juce::File ("C:/does/not/exist.nam"), error));
+    REQUIRE (p.captureName() == name);
+}
+
+TEST_CASE ("capture survives save and load", "[processor][capture]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    const auto copy = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("strata-capture.nam");
+    REQUIRE (namExample ("wavenet.nam").copyFileTo (copy));
+
+    StrataProcessor a;
+    a.prepareToPlay (48000.0, 128);
+    juce::String error;
+    REQUIRE (a.loadCapture (copy, error));
+    a.setCalibration (true, 10.0);
+    juce::MemoryBlock state;
+    a.getStateInformation (state);
+    REQUIRE (copy.deleteFile());
+
+    StrataProcessor b;
+    b.prepareToPlay (48000.0, 128);
+    b.setStateInformation (state.getData(), (int) state.getSize());
+    REQUIRE (b.hasCapture());
+    REQUIRE (b.captureName() == a.captureName());
+    REQUIRE (b.calibrationEnabled());
+    REQUIRE (b.interfaceLevelDbu() == 10.0);
+
+    auto input = responseInput();
+    input.resize (128 * 60);
+    const auto x = renderProcessor (a, input), y = renderProcessor (b, input);
+    REQUIRE (maxAbsDelta (x, y) < 1.0e-6f);
+}
+
+TEST_CASE ("version 1 state still loads", "[processor][capture]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor a;
+    a.setCurrentProgram (3);
+    juce::MemoryBlock state;
+    a.getStateInformation (state);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+    REQUIRE (xml != nullptr);
+    xml->setAttribute ("version", 1);
+    xml->deleteAllChildElementsWithTagName ("Capture");
+    juce::MemoryBlock v1;
+    juce::AudioProcessor::copyXmlToBinary (*xml, v1);
+
+    StrataProcessor b;
+    juce::String error;
+    REQUIRE (b.loadCapture (namExample ("wavenet.nam"), error));
+    b.setStateInformation (v1.getData(), (int) v1.getSize());
+    REQUIRE (b.getCurrentProgram() == 3);
+    REQUIRE_FALSE (b.hasCapture());
+}

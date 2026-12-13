@@ -9,7 +9,9 @@ namespace
 {
 const juce::Identifier rootType { "STRATA" };
 const juce::Identifier impulseType { "Impulse" };
-constexpr int stateVersion = 1;
+const juce::Identifier captureType { "Capture" };
+constexpr int stateVersion = 2;          // 2: capture and calibration; 1 still loads
+constexpr size_t maxCaptureFileBytes = 16u * 1024u * 1024u;
 constexpr size_t maxImpulseFileBytes = 32u * 1024u * 1024u;
 } // namespace
 
@@ -25,6 +27,11 @@ StrataProcessor::StrataProcessor()
     engine.prepare (48000.0f); // safe defaults even if a host processes before prepareToPlay
 }
 
+StrataProcessor::~StrataProcessor()
+{
+    alive->store (false); // pending async loads must not touch this instance
+}
+
 strata::Values StrataProcessor::currentValues() const
 {
     strata::Values v {};
@@ -38,6 +45,7 @@ void StrataProcessor::prepareToPlay (double sampleRate, int)
     rate = sampleRate;
     engine.prepare ((float) sampleRate);
     demo.reset();
+    rebuildCapture();
 }
 
 bool StrataProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -58,7 +66,7 @@ void StrataProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
 
     if (demoActive.load (std::memory_order_relaxed) && wrapperType == wrapperType_Standalone)
     {
-        demo.render (buffer.getWritePointer (0), n, rate);
+        demo.render (buffer.getWritePointer (0), n, rate.load());
         if (buffer.getNumChannels() > 1)
             buffer.copyFrom (1, 0, buffer, 0, 0, n);
     }
@@ -132,6 +140,232 @@ bool StrataProcessor::loadImpulse (const juce::File& file, juce::String& error)
     return true;
 }
 
+// ------------------------------------------------------------------------------- captures
+StrataProcessor::PreparedCapture StrataProcessor::prepareCapture (const juce::String& json, const juce::String& fileName,
+                                                                   strata::amp::Quality q, juce::String& error) const
+{
+    PreparedCapture p;
+    bool cal;
+    double dbu;
+    {
+        const juce::ScopedLock lock (captureLock);
+        cal = calibrate;
+        dbu = interfaceDbu;
+    }
+    // Calibration needs the capture's own input level, so the model is read twice when it is on.
+    std::string message;
+    auto built = strata::amp::Capture::load (json.toStdString(), rate.load(), q, 0.0, message);
+    if (built != nullptr && cal)
+    {
+        const double trim = strata::amp::calibrationDb (built->info(), true, dbu);
+        if (trim != 0.0)
+            built = strata::amp::Capture::load (json.toStdString(), rate.load(), q, trim, message);
+    }
+    if (built == nullptr)
+    {
+        error = juce::String (message);
+        return p;
+    }
+    p.capture = std::move (built);
+    p.json = json;
+    p.fileName = fileName;
+    p.quality = q;
+    return p;
+}
+
+void StrataProcessor::commitCapture (PreparedCapture prepared, bool selectModel)
+{
+    if (prepared.capture == nullptr)
+        return;
+    {
+        const juce::ScopedLock lock (captureLock);
+        captureJson = prepared.json;
+        captureFile = prepared.fileName;
+        captureMeta = prepared.capture->info();
+        quality = prepared.quality;
+        if (std::abs (prepared.capture->hostRate() - rate.load()) > 0.5)
+        {
+            rebuildCapture(); // the sample rate changed while it was being built
+        }
+        else
+        {
+            builtRate = prepared.capture->hostRate();
+            reportLatency (prepared.capture->latency());
+            engine.amp().captures().post (std::move (prepared.capture));
+        }
+    }
+    if (selectModel)
+        if (auto* p = state.getParameter (strata::defs[strata::Model].id))
+            p->setValueNotifyingHost (p->convertTo0to1 ((float) strata::amp::CaptureModel));
+}
+
+void StrataProcessor::rebuildCapture()
+{
+    const juce::ScopedLock lock (captureLock);
+    engine.amp().captures().collect();
+    if (captureJson.isEmpty() || builtRate == rate.load())
+        return;
+    juce::String error;
+    auto prepared = prepareCapture (captureJson, captureFile, quality, error);
+    if (prepared.capture == nullptr)
+        return;
+    builtRate = rate.load();
+    reportLatency (prepared.capture->latency());
+    engine.amp().captures().post (std::move (prepared.capture));
+}
+
+void StrataProcessor::reportLatency (int samples)
+{
+    if (samples == getLatencySamples())
+        return;
+    // Hosts expect latency changes on the message thread.
+    auto* mm = juce::MessageManager::getInstanceWithoutCreating();
+    if (mm == nullptr || mm->isThisTheMessageThread())
+        setLatencySamples (samples);
+    else
+        juce::MessageManager::callAsync ([this, samples, guard = alive]
+                                         {
+                                             if (guard->load())
+                                                 setLatencySamples (samples);
+                                         });
+}
+
+bool StrataProcessor::loadCaptureText (const juce::String& json, const juce::String& fileName, juce::String& error,
+                                       bool selectModel)
+{
+    auto prepared = prepareCapture (json, fileName, captureQuality(), error);
+    if (prepared.capture == nullptr)
+        return false;
+    commitCapture (std::move (prepared), selectModel);
+    return true;
+}
+
+namespace
+{
+bool readCaptureFile (const juce::File& file, juce::String& text, juce::String& error)
+{
+    if (! file.existsAsFile())
+    {
+        error = "File not found: " + file.getFullPathName();
+        return false;
+    }
+    if ((size_t) file.getSize() > maxCaptureFileBytes)
+    {
+        error = "The file is larger than 16 MB.";
+        return false;
+    }
+    text = file.loadFileAsString();
+    if (text.isEmpty())
+    {
+        error = "The file could not be read.";
+        return false;
+    }
+    return true;
+}
+} // namespace
+
+bool StrataProcessor::loadCapture (const juce::File& file, juce::String& error)
+{
+    juce::String text;
+    return readCaptureFile (file, text, error) && loadCaptureText (text, file.getFileName(), error);
+}
+
+void StrataProcessor::loadCaptureAsync (const juce::File& file, std::function<void (const juce::String&)> done)
+{
+    const auto q = captureQuality();
+    juce::Thread::launch ([this, file, q, done, guard = alive]
+    {
+        juce::String text, error;
+        PreparedCapture prepared;
+        if (guard->load() && readCaptureFile (file, text, error))
+            prepared = prepareCapture (text, file.getFileName(), q, error);
+        auto shared = std::make_shared<PreparedCapture> (std::move (prepared));
+        juce::MessageManager::callAsync ([this, shared, error, done, guard]
+        {
+            if (! guard->load())
+                return;
+            if (shared->capture != nullptr)
+                commitCapture (std::move (*shared));
+            if (done)
+                done (shared->capture == nullptr && error.isEmpty() ? juce::String ("The capture could not be loaded.") : error);
+        });
+    });
+}
+
+void StrataProcessor::unloadCapture()
+{
+    const juce::ScopedLock lock (captureLock);
+    captureJson.clear();
+    captureFile.clear();
+    captureMeta = {};
+    builtRate = 0;
+    engine.amp().captures().cancel();
+    engine.amp().captures().collect();
+    engine.amp().unload();
+    reportLatency (0);
+}
+
+bool StrataProcessor::hasCapture() const
+{
+    const juce::ScopedLock lock (captureLock);
+    return captureJson.isNotEmpty();
+}
+
+juce::String StrataProcessor::captureName() const
+{
+    const juce::ScopedLock lock (captureLock);
+    if (captureJson.isEmpty())
+        return {};
+    return captureMeta.name.empty() ? captureFile.upToLastOccurrenceOf (".", false, false)
+                                    : juce::String::fromUTF8 (captureMeta.name.c_str());
+}
+
+strata::amp::CaptureInfo StrataProcessor::captureInfo() const
+{
+    const juce::ScopedLock lock (captureLock);
+    return captureMeta;
+}
+
+strata::amp::Quality StrataProcessor::captureQuality() const
+{
+    const juce::ScopedLock lock (captureLock);
+    return quality;
+}
+
+void StrataProcessor::setCaptureQuality (strata::amp::Quality q)
+{
+    const juce::ScopedLock lock (captureLock);
+    if (q == quality)
+        return;
+    quality = q;
+    builtRate = 0; // rebuild with the new quality
+    rebuildCapture();
+}
+
+void StrataProcessor::setCalibration (bool enabled, double dbu)
+{
+    const juce::ScopedLock lock (captureLock);
+    dbu = juce::jlimit (-20.0, 30.0, std::isfinite (dbu) ? dbu : 12.0);
+    if (enabled == calibrate && dbu == interfaceDbu)
+        return;
+    calibrate = enabled;
+    interfaceDbu = dbu;
+    builtRate = 0;
+    rebuildCapture();
+}
+
+bool StrataProcessor::calibrationEnabled() const
+{
+    const juce::ScopedLock lock (captureLock);
+    return calibrate;
+}
+
+double StrataProcessor::interfaceLevelDbu() const
+{
+    const juce::ScopedLock lock (captureLock);
+    return interfaceDbu;
+}
+
 void StrataProcessor::selectSlot (int slot)
 {
     if (slot < 0 || slot > 1 || slot == slotIndex)
@@ -172,6 +406,20 @@ void StrataProcessor::getStateInformation (juce::MemoryBlock& destData)
     impulse.setProperty ("data", samples.toBase64Encoding(), nullptr);
     root.appendChild (impulse, nullptr);
 
+    {
+        const juce::ScopedLock lock (captureLock);
+        juce::ValueTree capture (captureType);
+        capture.setProperty ("calibrate", calibrate, nullptr);
+        capture.setProperty ("interfaceDbu", interfaceDbu, nullptr);
+        capture.setProperty ("quality", quality == strata::amp::Quality::Lite ? "lite" : "full", nullptr);
+        if (captureJson.isNotEmpty())
+        {
+            capture.setProperty ("file", captureFile, nullptr);
+            capture.setProperty ("json", captureJson, nullptr);
+        }
+        root.appendChild (capture, nullptr);
+    }
+
     if (auto xml = root.createXml())
         copyXmlToBinary (*xml, destData);
 }
@@ -189,7 +437,8 @@ bool StrataProcessor::restoreState (const void* data, int sizeInBytes)
     if (xml == nullptr)
         return false;
     const auto root = juce::ValueTree::fromXml (*xml);
-    if (! root.hasType (rootType) || (int) root.getProperty ("version", 0) != stateVersion)
+    const int version = (int) root.getProperty ("version", 0);
+    if (! root.hasType (rootType) || version < 1 || version > stateVersion)
         return false;
     const auto params = root.getChildWithName (state.state.getType());
     if (! params.isValid())
@@ -223,6 +472,21 @@ bool StrataProcessor::restoreState (const void* data, int sizeInBytes)
         impulses.publish (ir);
     }
     program.store (index);
+
+    // Capture: rebuilt from the embedded text, so projects never depend on the original file.
+    const auto capture = root.getChildWithName (captureType);
+    {
+        const juce::ScopedLock lock (captureLock);
+        calibrate = capture.isValid() && (bool) capture.getProperty ("calibrate", false);
+        const double dbu = capture.isValid() ? (double) capture.getProperty ("interfaceDbu", 12.0) : 12.0;
+        interfaceDbu = std::isfinite (dbu) ? juce::jlimit (-20.0, 30.0, dbu) : 12.0;
+        quality = capture.isValid() && capture.getProperty ("quality").toString() == "lite" ? strata::amp::Quality::Lite
+                                                                                             : strata::amp::Quality::Full;
+    }
+    const auto json = capture.isValid() ? capture.getProperty ("json").toString() : juce::String();
+    juce::String error;
+    if (json.isEmpty() || ! loadCaptureText (json, capture.getProperty ("file").toString(), error, false))
+        unloadCapture();
     return true;
 }
 

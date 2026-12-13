@@ -48,8 +48,14 @@ public:
             trash.store (old, std::memory_order_release);
     }
 
+    // Writer thread: withdraws an offer the audio thread has not taken yet.
+    void cancel() { delete pending.exchange (nullptr, std::memory_order_acq_rel); }
+
     // Writer thread: deletes what the audio thread retired.
     void collect() { delete trash.exchange (nullptr, std::memory_order_acq_rel); }
+
+    // Audio thread: retire() has room (the trash slot is empty).
+    bool canRetire() const { return trash.load (std::memory_order_acquire) == nullptr; }
 
     bool hasPending() const { return pending.load (std::memory_order_acquire) != nullptr; }
 

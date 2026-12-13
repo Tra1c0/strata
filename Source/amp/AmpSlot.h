@@ -6,6 +6,8 @@
 #include "fx1/Biquad.h"
 #include "legacy/LegacyModules.h"
 
+#include <atomic>
+
 namespace strata::amp
 {
 // amp_model value of the "Capture" entry; 0 ... 2 are the prototype amps.
@@ -29,6 +31,9 @@ public:
 
     Handoff<Capture>& captures() { return handoff; }
 
+    // Any thread: fade the current capture out; capture mode then passes the signal unchanged.
+    void unload() { unloadRequests.fetch_add (1, std::memory_order_release); }
+
     // Audio thread: the capture now playing in capture mode contains a cabinet.
     bool cabIncluded (const Values& v) const;
 
@@ -43,7 +48,9 @@ private:
     Handoff<Capture> handoff;
     Capture* current = nullptr;
     Capture* old = nullptr;
-    bool fading = false, fromDry = false;
+    bool fading = false;
+    std::atomic<unsigned> unloadRequests { 0 };
+    unsigned unloadsSeen = 0;
     int fadePos = 0, fadeLen = 960;
     float sr = 48000, gain = 1, master = 1;
     fx1::Biquad bass, mid, treble, presence;

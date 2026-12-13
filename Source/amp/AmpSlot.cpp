@@ -50,6 +50,19 @@ void AmpSlot::adopt()
 {
     if (fading)
         return;
+    const unsigned unloads = unloadRequests.load (std::memory_order_acquire);
+    if (unloads != unloadsSeen && handoff.canRetire())
+    {
+        unloadsSeen = unloads;
+        if (current != nullptr && ! handoff.hasPending())
+        {
+            old = current;
+            current = nullptr;
+            fading = true;
+            fadePos = 0;
+            return;
+        }
+    }
     Capture* next = handoff.take();
     if (next == nullptr)
         return;
@@ -59,7 +72,6 @@ void AmpSlot::adopt()
         return;
     }
     old = current;
-    fromDry = old == nullptr;
     current = next;
     fading = true;
     fadePos = 0;
@@ -81,26 +93,42 @@ void AmpSlot::process (Chunk& chunk, const Values& v)
     adopt();
     const int n = chunk.n;
     float* io = chunk.ch[0];
-    if (current == nullptr)
+    if (current == nullptr && ! fading)
     {
         std::copy (io, io + n, chunk.ch[1]); // no capture: the signal passes unchanged
         return;
     }
 
-    float x[ChunkSize], wet[ChunkSize], before[ChunkSize];
+    // Weights of the dry signal and of the (crossfaded) capture output, per sample.
+    float x[ChunkSize], wet[ChunkSize], before[ChunkSize], dry[ChunkSize], wetWeight[ChunkSize];
     for (int i = 0; i < n; ++i)
+    {
         x[i] = io[i] * gain;
-    current->process (x, wet, n);
+        wetWeight[i] = 1;
+    }
+    if (current != nullptr)
+        current->process (x, wet, n);
+    else
+        std::fill (wet, wet + n, 0.0f);
+
     if (fading)
     {
-        if (fromDry)
-            std::copy (io, io + n, before);
-        else
+        if (old != nullptr)
             old->process (x, before, n);
+        else
+            std::fill (before, before + n, 0.0f);
         for (int i = 0; i < n; ++i)
         {
-            const float a = std::min (1.0f, (float) (fadePos + i) / (float) fadeLen);
-            wet[i] = before[i] + (wet[i] - before[i]) * a;
+            const float a = std::min (1.0f, (float) (fadePos + i + 1) / (float) fadeLen);
+            if (old != nullptr && current != nullptr)
+                wet[i] = before[i] + (wet[i] - before[i]) * a;  // capture to capture
+            else if (current != nullptr)
+                wetWeight[i] = a;                                // from dry
+            else
+            {
+                wet[i] = before[i];                              // to dry
+                wetWeight[i] = 1 - a;
+            }
         }
         fadePos += n;
         if (fadePos >= fadeLen)
@@ -112,9 +140,10 @@ void AmpSlot::process (Chunk& chunk, const Values& v)
     }
     for (int i = 0; i < n; ++i)
     {
+        dry[i] = io[i];
         const float y = toneTick (wet[i]) * master;
-        io[i] = y;
-        chunk.ch[1][i] = y;
+        io[i] = dry[i] + (y - dry[i]) * wetWeight[i];
+        chunk.ch[1][i] = io[i];
     }
 }
 } // namespace strata::amp
