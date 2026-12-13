@@ -39,8 +39,9 @@ def write_report(path: str | Path, *, title: str, curve, model_db: np.ndarray, r
 
     warn = "".join(f"<li>{html.escape(w)}</li>" for w in warnings) or "<li>keine</li>"
     page = f"""<!doctype html><html lang="de"><meta charset="utf-8"><title>{html.escape(title)}</title>
-<style>body{{font-family:Segoe UI,sans-serif;max-width:960px;margin:2em auto;color:#222}}
-th{{text-align:left;padding-right:1em}}img{{max-width:100%}}code{{background:#f4f4f4;padding:0 .3em}}</style>
+<style>body{{font-family:Segoe UI,sans-serif;font-size:15px;line-height:1.5;max-width:960px;margin:2em auto;color:#222}}
+h1{{font-size:2.1rem;line-height:1.2;margin:0 0 .4em}}h2{{font-size:1.35rem;margin:1.8em 0 .5em}}
+th{{text-align:left;padding-right:1em;font-weight:600}}img{{max-width:100%}}code{{background:#f4f4f4;padding:0 .3em}}</style>
 <h1>{html.escape(title)}</h1>
 <p>Restfehler des Profils gegenüber der Messung: <b>{rms_error:.2f} dB</b> (Effektivwert über die Terzbänder).</p>
 <h2>Kurve</h2><img src="{curve_png}" alt="Vergleichskurve">

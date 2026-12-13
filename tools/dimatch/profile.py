@@ -31,8 +31,8 @@ def validate(p: dict) -> dict:
     for key in ("id", "name", "reference"):
         if not isinstance(p.get(key), str) or not p[key].strip():
             raise ProfileError(f"{key} missing")
-    if len(p["name"]) > 40:
-        raise ProfileError("name longer than 40 characters")
+    if len(p["name"]) > 26:  # the plugin's selector shows about 26 characters without squeezing
+        raise ProfileError("name longer than 26 characters")
     if p.get("status") not in ("draft", "matched", "calibrated"):
         raise ProfileError("status must be draft, matched or calibrated")
     pickup = p.get("pickup")

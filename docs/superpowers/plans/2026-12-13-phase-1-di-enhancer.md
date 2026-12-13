@@ -41,8 +41,8 @@
 - `find_notes(audio, min_db=-50) -> list[Note]` mit `start, end` (Samples), `f0` (Hz), `midi` (float), `peak_db`. Onsets über Spektralfluss, Tonhöhe über YIN auf den ersten 120 ms nach dem Onset, 30–1400 Hz.
 - Synthetische Testsignale `tools/dimatch/synth.py`: `pluck(midi, rate, seconds, brightness, decay)` (Karplus-Strong) und `pickup_filter(x, rate, f0, q)` (analoges RLC-Modell, bilinear).
 
-- [ ] Tests: Folge aus 6 Plucks (MIDI 33, 40, 45, 52, 59, 64) mit Pausen → 6 Noten, |midi − Soll| < 0.3, Onset-Fehler < 10 ms; Stille → 0 Noten.
-- [ ] Implementieren, Tests grün (`python -I -m pytest tests/python`), Commit.
+- [x] Tests: Folge aus 6 Plucks (MIDI 33, 40, 45, 52, 59, 64) mit Pausen → 6 Noten, |midi − Soll| < 0.3, Onset-Fehler < 10 ms; Stille → 0 Noten.
+- [x] Implementieren, Tests grün (`python -I -m pytest tests/python`), Commit.
 
 ### Task A2: Messen – Obertonprofile, Abklingen, Langzeitspektrum
 
@@ -54,7 +54,7 @@
 - `noise_floor(audio) -> spectrum` aus dem leisesten Abschnitt (Teil „Stille“).
 - `measure_folder(path) -> Measurement` (alle Noten aller Dateien, gruppiert nach gerundetem MIDI).
 
-- [ ] Tests: Pluck mit bekannter Helligkeit → Obertonabfall pro Oktave ±1 dB; zwei Plucks mit doppelter Dämpfung → gemessenes Abklingen im 4-kHz-Band Faktor 2 ±15 %; MP3-Flag setzt `fmax` 15 kHz.
+- [x] Tests: Pluck mit bekannter Helligkeit → Obertonabfall pro Oktave ±1 dB; zwei Plucks mit doppelter Dämpfung → gemessenes Abklingen im 4-kHz-Band Faktor 2 ±15 %; MP3-Flag setzt `fmax` 15 kHz.
 - [ ] Implementieren, Tests grün, Commit.
 
 ### Task A3: Vergleichen und Fitten
@@ -66,7 +66,7 @@
 - `fit(curve, source_pickup) -> FittedProfile`: Kleinste Quadrate (scipy `least_squares`) über Ziel-Resonanz (f, Q), Pegel und bis zu 6 Bänder (Peak/Low-Shelf/High-Shelf); Startwerte aus dem Quellprofil.
 - `refresh_from(source_decay, reference_decay) -> float` (0–1).
 
-- [ ] Tests (Ground Truth): Plucks durch `pickup_filter(3.2 kHz, Q 2.2)` als Quelle, dieselben durch `pickup_filter(5.5 kHz, Q 1.1)` + Peak +3 dB @ 700 Hz als Referenz → gefittete Kette reproduziert die Differenzkurve auf ±1 dB (100 Hz–8 kHz); Quelle in Drop A, Referenz in E-Standard → Abgleich nur auf gemeinsamen Tönen, Ergebnis ±1,5 dB; nur 5 gemeinsame Töne → `NotEnoughOverlap`.
+- [x] Tests (Ground Truth, 8 Anschläge je Ton mit wechselnder Anschlagposition): Plucks durch `pickup_filter(3.2 kHz, Q 2.2)` als Quelle, dieselben durch `pickup_filter(5.5 kHz, Q 1.1)` + Peak +3 dB @ 700 Hz als Referenz → gefittete Kette reproduziert die Differenzkurve auf ±1 dB (100 Hz–8 kHz); Quelle in Drop A, Referenz in E-Standard → Abgleich nur auf gemeinsamen Tönen, Ergebnis ±1,5 dB; nur 5 gemeinsame Töne → `NotEnoughOverlap`.
 - [ ] Implementieren, Tests grün, Commit.
 
 ### Task A4: Profil-JSON, Bericht, Kommandozeile, Entwurfsprofile
@@ -86,7 +86,7 @@
 - CLI: `python -I -m tools.dimatch measure <ordner>`, `match <quelle> <referenz> --name … --out profiles/targets/x.json --report privat/berichte/x.html`.
 - Entwurfsprofile (status draft) aus veröffentlichten Daten: Ziele `modern-active-ceramic`, `modern-active-alnico`, `classic-active-81`, `active-57-66`, `aftermath-style`, `high-output-passive`; Quellen `generic-passive-ceramic`, `generic-passive-alnico`, `generic-active`. Jeder Wert mit Quelle in `profiles/README.md`; wo keine Zahl veröffentlicht ist, steht „geschätzt“.
 
-- [ ] Tests: JSON-Schema-Prüfung (Pflichtfelder, Bereiche: resonanceHz 1–20 kHz, q 0.3–6, db ±12, ≤ 6 Bänder), Rundreise Lesen/Schreiben, CLI auf synthetischem Ordner erzeugt Profil und HTML-Bericht.
+- [x] Tests: JSON-Schema-Prüfung (Namen höchstens 26 Zeichen, damit sie ins Auswahlfeld passen) (Pflichtfelder, Bereiche: resonanceHz 1–20 kHz, q 0.3–6, db ±12, ≤ 6 Bänder), Rundreise Lesen/Schreiben, CLI auf synthetischem Ordner erzeugt Profil und HTML-Bericht.
 - [ ] Implementieren, Tests grün, Commit.
 
 ## Teil B – Plugin-Modul `DiEnhancer`
@@ -121,7 +121,7 @@
 
 **Festlegungen:** FX1-Parameter neu: `fx1_on`, `di_solo`, `di_source` (Auswahl Quellprofile), `di_target` (Auswahl Zielprofile), `di_match` (0–100 %), `di_tight`, `di_body`, `di_pick`, `di_comp`, `di_refresh`, `di_neural`, `di_mix`. Kette: Tight-Hochpass → PickupSwap → MatchEq (Match-Anteil) → Body → Dynamics → StringRefresh → Neural (bis Teil C das Prototyp-MLP als „Neural v0“) → Pegelausgleich des Profils → Mix. Profilwechsel: neue Koeffizienten auf dem Message-Thread vorbereitet, im Audio-Thread über 20 ms überblendet. Golden-Test vergleicht ab jetzt nur mit ausgeschaltetem FX1 (FX2–FX3 bleiben bit-nah zum Prototyp).
 
-- [ ] Tests: Null-Test (Mix 0 und Match 0 mit allen Reglern 0 → |x−y| < 1e-6); jeder neue Parameter wirkt; Zielwechsel alle 100 ms über 3 s Phrase → endlich, kein Sprung > −40 dBFS gegenüber dem Mittel der Nachbarsamples; Golden mit FX1 aus grün; pluginval Stufe 5. Implementieren, Commit.
+- [x] Tests: Null-Test (Mix 0 und Match 0 mit allen Reglern 0 → |x−y| < 1e-6); jeder neue Parameter wirkt; Zielwechsel alle 100 ms über 3 s Phrase → endlich, kein Sprung > −40 dBFS gegenüber dem Mittel der Nachbarsamples; Golden mit FX1 aus grün; pluginval Stufe 5. Implementieren, Commit.
 
 ### Task B5: FX1-Seite
 
@@ -129,7 +129,8 @@
 
 **Festlegungen:** Bühne links: zwei Auswahlfelder übereinander („DEIN PICKUP“, „ZIEL“; Entwurfs-Profile mit Zusatz „Entwurf“), Pickup-Bild verkleinert darüber. Rechts 4 × 2 Drehregler im Abstand 144 px: Match, Tight, Body, Pick, Comp, Refresh, Neural, (leer oder Output-Ausgleich). Untere Zeile: DI MIX + DI SOLO wie bisher. Vorher ui-consistency:adjusting, danach verifying durch ein zweites Agent und Impeccable-Kritik.
 
-- [ ] Tests: `attachedParameterCount() == Count`; Snapshot aller Seiten. Implementieren, prüfen lassen, Commit.
+- [x] Tests: `attachedParameterCount() == Count`; Snapshot aller Seiten. Implementiert, von zweitem Agenten geprüft (Befunde behoben), Commit.
+- [x] Zusatz: Rundreise-Test Plugin ↔ Werkzeug (`tests/python/test_plugin_roundtrip.py`): synthetische DI durch `strata-render` (nur FX1) gegen das analoge Profilmodell, Abweichung < 1 dB (100 Hz–8 kHz).
 
 ## Teil C – mit den Aufnahmen (eigener Plan, wenn die Daten da sind)
 

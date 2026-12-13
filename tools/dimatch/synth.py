@@ -60,3 +60,30 @@ def peak_filter(x: np.ndarray, rate: int, hz: float, q: float, db: float) -> np.
     b = [1 + alpha * A, -2 * np.cos(w), 1 - alpha * A]
     a = [1 + alpha / A, -2 * np.cos(w), 1 - alpha / A]
     return lfilter(b, a, x).astype(np.float32)
+
+
+def shelf_filter(x: np.ndarray, rate: int, kind: str, hz: float, q: float, db: float) -> np.ndarray:
+    """RBJ low or high shelf, same design as the plugin's MatchEq."""
+    A = 10 ** (db / 40)
+    w = 2 * np.pi * hz / rate
+    c, alpha = np.cos(w), np.sin(w) / (2 * q)
+    sa = 2 * np.sqrt(A) * alpha
+    if kind == "lowshelf":
+        b = [A * ((A + 1) - (A - 1) * c + sa), 2 * A * ((A - 1) - (A + 1) * c), A * ((A + 1) - (A - 1) * c - sa)]
+        a = [(A + 1) + (A - 1) * c + sa, -2 * ((A - 1) + (A + 1) * c), (A + 1) + (A - 1) * c - sa]
+    else:
+        b = [A * ((A + 1) + (A - 1) * c + sa), -2 * A * ((A - 1) + (A + 1) * c), A * ((A + 1) + (A - 1) * c - sa)]
+        a = [(A + 1) - (A - 1) * c + sa, 2 * ((A - 1) - (A + 1) * c), (A + 1) - (A - 1) * c - sa]
+    return lfilter(b, a, x).astype(np.float32)
+
+
+def profile_chain(x: np.ndarray, rate: int, profile: dict) -> np.ndarray:
+    """A DI through the target profile's pickup and EQ (what the plugin aims for)."""
+    pk = profile["pickup"]
+    y = pickup_filter(x, rate, pk["resonanceHz"], pk["q"])
+    for band in profile["eq"]:
+        if band["type"] == "peak":
+            y = peak_filter(y, rate, band["hz"], band["q"], band["db"])
+        else:
+            y = shelf_filter(y, rate, band["type"], band["hz"], band["q"], band["db"])
+    return y

@@ -56,7 +56,8 @@ std::optional<Profile> parseProfile (std::string_view source, std::string& error
         p.target = kind == "target";
         p.id = field (j, "id");
         p.name = field (j, "name");
-        if (p.name.size() > 40) throw std::runtime_error ("name longer than 40 characters");
+        // the selector shows about 26 characters of Segoe UI bold 16 without squeezing
+        if (p.name.size() > 26) throw std::runtime_error ("name longer than 26 characters");
         p.reference = field (j, "reference");
         p.status = field (j, "status");
         if (p.status != "draft" && p.status != "matched" && p.status != "calibrated")

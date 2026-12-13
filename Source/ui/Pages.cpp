@@ -25,7 +25,8 @@ constexpr int selectors[] = { Source, PedalType, Model, Cabinet, -1, -1 };
 // FX1 stacks two selectors under a smaller picture; the other pages show one large picture.
 const juce::Rectangle<float> fullArt { 13, 76, 435, 276 };
 const juce::Rectangle<float> fx1Art { 88, 64, 287, 182 };
-constexpr int fx1SourceY = 274, fx1TargetY = 354;
+constexpr int fx1SourceY = 274, fx1TargetY = 362;
+constexpr const char* targetCategory = "TARGET PICKUP";
 
 juce::Image artFor (int index)
 {
@@ -117,7 +118,7 @@ Page::Page (int i, StrataProcessor& p, Bindings& b)
         case 0:
             for (int k = 0; k <= defs[Target].steps; ++k)
                 targetSelector.addItem (option (Target, k), k + 1);
-            targetSelector.setTitle ("TARGET PICKUP");
+            targetSelector.setTitle (targetCategory);
             bindings.combo (Target, targetSelector);
             addAndMakeVisible (targetSelector);
             targetSelector.setBounds (66, fx1TargetY, 331, 47);
@@ -264,7 +265,7 @@ void Page::refresh()
         {
             lastTarget = t;
             const auto& profile = factoryTargets()[(size_t) t];
-            targetSelector.setTooltip (juce::String::fromUTF8 (profile.reference.c_str()));
+            targetSelector.setTooltip (juce::String (tooltipFor (Target)) + " " + juce::String::fromUTF8 (profile.reference.c_str()));
             repaint();
         }
     }
@@ -340,12 +341,12 @@ void Page::paintOverChildren (juce::Graphics& g)
         g.drawText (categories[index], 42, labelY - 10, 379, 20, juce::Justification::centred);
         if (index == 0)
         {
-            g.drawText ("TARGET PICKUP", 42, fx1TargetY - 30, 379, 20, juce::Justification::centred);
+            g.drawText (targetCategory, 42, fx1TargetY - 30, 379, 20, juce::Justification::centred);
             const int t = juce::jlimit (0, (int) factoryTargets().size() - 1, (int) bindings.value (Target));
             if (factoryTargets()[(size_t) t].draft())
             {
-                g.setFont (theme::font (theme::labelSize));
-                g.drawText ("Draft: from published data, not yet measured", 42, fx1TargetY + 58, 379, 18,
+                g.setFont (theme::font (theme::noteSize));
+                g.drawText ("Draft: from published data, not yet measured", 42, fx1TargetY + 55, 379, 22,
                             juce::Justification::centred);
             }
         }
