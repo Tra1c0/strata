@@ -1,0 +1,60 @@
+# Phase 2 – Bericht (Teil A: Amp-Captures)
+
+Stand 13.12.2026, Branch `phase-2-amp-z0ovvx`. Gemessen unter Linux im Build-Container, nicht auf dem
+Test-PC (i3-9100). Wiederholen: `StrataTests "[.measure]"`.
+
+## Umgesetzt
+
+- NAM-Kern v0.6.2 im Amp-Slot (`Source/amp/Capture.*`, `Source/amp/AmpSlot.*`), Übergabe ohne Sperre
+  (`Source/core/Handoff.h`), 20 ms Überblendung, Klangregelung nach dem Capture, Normalisierung auf −18 dB,
+  Umrechnung fremder Abtastraten mit gemeldeter Latenz, Box-Erkennung über `gear_type`.
+- Zustand Version 2 mit eingebettetem Capture; Version 1 lädt weiter.
+- Oberfläche: LOAD CAPTURE mit Menü (Laden, Entfernen, Full/Lite, Kalibrierung), EXTRA CAB.
+
+## Geprüft (automatisch)
+
+- Capture in 16er-Häppchen gegen NAM-Referenz: Abweichung < −80 dB (LSTM, WaveNet, A1 Standard, A2).
+- Kein `new` im Audio-Thread während Modellwechsel (Zähler im Test).
+- Kein Klick beim Wechsel, falsche Rate wird verworfen, große Host-Blöcke gleich wie kleine.
+- Zustand: Capture überlebt Speichern/Laden ohne Originaldatei.
+
+## Messungen
+
+**FX1-Hörbarkeit** (Demo-Riff, Ziel-Pickup 1 gegen 6, Terzbänder 100 Hz–10 kHz, größte / mittlere Differenz):
+
+| Kette | max | Mittel |
+|---|---|---|
+| Prototyp-Amp, Boost an | 0,7 dB | 0,3 dB |
+| Prototyp-Amp, Boost aus | 1,0 dB | 0,4 dB |
+| A1-Beispiel-Capture (High-Gain), Boost an | 0,7 dB | 0,2 dB |
+| A1-Beispiel-Capture, Boost aus | 0,6 dB | 0,2 dB |
+| A1-Beispiel-Capture, Boost aus, −10 dB Gain | 0,8 dB | 0,3 dB |
+| Clean-Capture (LSTM-Beispiel) | 3,9 dB | 2,1 dB |
+| DI solo (direkt hinter FX1) | 4,0 dB | 2,0 dB |
+
+Befund: Das Abnahmeziel „FX1 hinter Amp deutlich hörbarer als mit dem Prototyp-Amp“ ist **mit dem
+High-Gain-Beispiel nicht erreicht**. Ein Clean-Capture lässt den Unterschied fast vollständig durch.
+Wahrscheinliche Ursache: starke Sättigung gleicht Spektralunterschiede im Langzeitmittel aus; das trifft
+echte High-Gain-Amps ebenso. Offen ist, ob der Unterschied in Anschlag, Dynamik und Ausklingen hörbar bleibt,
+was diese Messung nicht erfasst. Das Beispiel-Capture ist kein bekannter Djent-Amp; mit Lewins Captures
+wiederholen.
+
+**Rechenzeit** (10 s Audio, eine CPU des Containers):
+
+| Capture | 16er-Häppchen | 128er-Blöcke | Mehraufwand | Last |
+|---|---|---|---|---|
+| A1 Standard | 2,55 s | 2,21 s | +16 % | 25,5 % eines Kerns |
+| A2 | 0,94 s | 0,71 s | +33 % | 9,4 % |
+| LSTM (klein) | 0,07 s | 0,08 s | −5 % | 0,7 % |
+
+Befund: Bei A2 liegt der Mehraufwand über der Schwelle von 25 % aus dem Design. Folgeschritt: Engine
+stufenweise verarbeiten (Amp bekommt den ganzen Block, Steuerwerte bleiben im 16er-Raster).
+Das CPU-Ziel (< 10 % auf dem i3-9100) ist hier nicht prüfbar.
+
+## Offen (Teil B und Folgeschritte)
+
+- Cab: zwei IR-Slots, IRs beliebiger Rate bis 1 s (FFTConvolver ist eingebunden, noch nicht verdrahtet).
+- Engine stufenweise (siehe Rechenzeit).
+- NAM-Kern prüft bei WaveNet/ConvNet die Gewichtszahl erst nach dem Lesen; eine abgeschnittene Datei kann
+  dort über das Ende lesen, bevor sie abgelehnt wird. LSTM prüft Strata vorher selbst. Upstream melden.
+- Test mit Gitarre in Cubase 15 (nur Lewin).

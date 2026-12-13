@@ -1,8 +1,9 @@
-# Strata – Schnellstart (Stand Phase 0)
+# Strata – Schnellstart (Stand Phase 2, Teil A)
 
 Strata ist ein Gitarren-Rig mit der festen Kette **FX 1 → FX 2 → AMP → CAB → EQ → FX 3**.
 Dieser Stand baut den Klang des Prototyps 0.2 auf einer neuen Grundlage (JUCE 9) nach. Der neue
-DI-Enhancer, echte Amp-Modelle und die Cab-Sektion folgen in den nächsten Phasen.
+Seit Phase 1 gibt es den DI-Enhancer, seit Phase 2 spielt der Amp-Slot NAM-Captures. Zwei IR-Slots und
+lange IRs in der Cab-Sektion folgen in Phase 2, Teil B.
 
 ## Installieren
 
@@ -33,6 +34,20 @@ DI-Enhancer, echte Amp-Modelle und die Cab-Sektion folgen in den nächsten Phase
 - **A / B** sind zwei Vergleichsspeicher, **COPY** kopiert den aktiven auf den anderen.
 - **TUNER** zeigt Note, Frequenz und Cent in der Fußleiste.
 - **BYPASS** schickt das Eingangssignal unverändert zum Ausgang.
+
+## Amp-Captures laden (ab Phase 2)
+
+- Auf der AMP-Seite **LOAD CAPTURE** → „Load capture...“ und eine `.nam`-Datei wählen (Neural Amp
+  Modeler). Das Amp-Modell springt auf „Capture“. Die drei Prototyp-Amps bleiben im Auswahlfeld.
+- Gain = Pegel ins Capture (±20 dB, Mitte = unverändert). Bass, Mid, Treble, Presence und Master wirken
+  **nach** dem Amp, nicht wie die echten Regler des gecaptureten Verstärkers.
+- Captures mit eingebauter Box („full-rig“): die CAB-Stufe wird übersprungen. **EXTRA CAB** auf der
+  CAB-Seite schaltet sie trotzdem dazu.
+- Im Menü: Qualität Full / Lite (nur A2-Captures mit beiden Größen), Eingangskalibrierung und der Pegel
+  deines Interfaces bei 0 dBFS (in dBu, steht im Datenblatt).
+- Das Capture wird im Projekt gespeichert. Das Projekt klingt auch dann gleich, wenn die Datei fehlt.
+- Captures von TONE3000 und anderen Seiten lädst du selbst; Strata liefert keine fremden Captures mit.
+  Bei anderer Abtastrate als der des Captures rechnet Strata um und meldet die Latenz an die DAW.
 
 ## Grenzen dieses Stands
 
