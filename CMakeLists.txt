@@ -59,7 +59,13 @@ target_sources(SharedCode
         Source/plugin/PluginProcessor.cpp
         Source/plugin/PluginEditor.cpp
         Source/plugin/ParameterLayout.cpp
-        Source/plugin/DemoLoop.cpp)
+        Source/plugin/DemoLoop.cpp
+        Source/ui/StrataLookAndFeel.cpp
+        Source/ui/Controls.cpp
+        Source/ui/Header.cpp
+        Source/ui/SectionTabs.cpp
+        Source/ui/Pages.cpp
+        Source/ui/Footer.cpp)
 
 target_compile_definitions(SharedCode
     INTERFACE
@@ -107,6 +113,7 @@ add_executable(StrataTests
     tests/EngineTests.cpp
     tests/ProcessorTests.cpp
     tests/RenderArgsTests.cpp
+    tests/EditorTests.cpp
     tools/strata-render/Args.cpp)
 
 target_compile_definitions(StrataTests PRIVATE

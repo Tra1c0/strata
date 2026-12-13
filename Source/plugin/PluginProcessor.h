@@ -48,6 +48,14 @@ public:
     float inputPeak() const { return engine.inputPeak(); }
     float outputPeak() const { return engine.outputPeak(); }
 
+    // Last editor scale, kept while the plugin instance lives.
+    float editorScale = 1.0f;
+
+    // A/B compare: two complete sounds, switched as a whole. Message thread only.
+    void selectSlot (int slot);
+    int activeSlot() const { return slotIndex; }
+    void copyToOtherSlot();
+
     // Standalone only: replaces the guitar input with the built-in demo phrase.
     void setDemoLoop (bool on) { demoActive.store (on); }
     bool demoLoop() const { return demoActive.load(); }
@@ -65,6 +73,8 @@ private:
     strata::DemoLoop demo;
     std::atomic<bool> demoActive { false };
     std::atomic<int> program { 0 };
+    std::array<juce::MemoryBlock, 2> slots;
+    int slotIndex = 0;
     double rate = 48000.0;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StrataProcessor)

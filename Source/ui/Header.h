@@ -1,0 +1,69 @@
+#pragma once
+
+#include "plugin/PluginProcessor.h"
+#include "ui/Bindings.h"
+#include "ui/Controls.h"
+
+namespace strata
+{
+// Program selector: previous / next arrows, number, name with change marker, list.
+class PresetBar final : public juce::Component
+{
+public:
+    explicit PresetBar (StrataProcessor&);
+
+    void paint (juce::Graphics&) override;
+    void mouseMove (const juce::MouseEvent&) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+    // True when the sound differs from the selected factory program.
+    bool modified() const;
+
+private:
+    enum class Zone { None, Previous, Name, Next };
+    Zone zoneAt (juce::Point<int>) const;
+
+    StrataProcessor& processor;
+    Zone hover = Zone::None;
+};
+
+// Folder (load) or disk (save) symbol button.
+class IconButton final : public juce::Button
+{
+public:
+    IconButton (const juce::String& name, bool isSave);
+    void paintButton (juce::Graphics&, bool highlighted, bool down) override;
+
+private:
+    bool save;
+};
+
+// Top bar: logo, programs, load/save, tuner, audio settings (standalone), bypass.
+class Header final : public juce::Component
+{
+public:
+    Header (StrataProcessor&, Bindings&);
+
+    void paint (juce::Graphics&) override;
+    void paintOverChildren (juce::Graphics&) override;
+    void resized() override;
+
+    // Polled by the editor timer.
+    void refresh();
+
+    std::function<void (bool)> onTunerChanged;
+
+private:
+    void loadPreset();
+    void savePreset();
+    bool audioRunning() const;
+
+    StrataProcessor& processor;
+    PresetBar presets;
+    IconButton load { "Load preset", false }, save { "Save preset", true };
+    FaceButton tuner { "TUNER" }, audio { "    AUDIO SET" }, bypass { "BYPASS" };
+    std::unique_ptr<juce::FileChooser> chooser;
+    bool standalone = false;
+};
+} // namespace strata

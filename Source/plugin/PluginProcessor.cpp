@@ -130,6 +130,22 @@ bool StrataProcessor::loadImpulse (const juce::File& file, juce::String& error)
     return true;
 }
 
+void StrataProcessor::selectSlot (int slot)
+{
+    if (slot < 0 || slot > 1 || slot == slotIndex)
+        return;
+    getStateInformation (slots[(size_t) slotIndex]);
+    if (slots[(size_t) slot].isEmpty())
+        slots[(size_t) slot] = slots[(size_t) slotIndex];
+    setStateInformation (slots[(size_t) slot].getData(), (int) slots[(size_t) slot].getSize());
+    slotIndex = slot;
+}
+
+void StrataProcessor::copyToOtherSlot()
+{
+    getStateInformation (slots[(size_t) (1 - slotIndex)]);
+}
+
 juce::String StrataProcessor::impulseName() const
 {
     return juce::String::fromUTF8 (impulses.current().name);

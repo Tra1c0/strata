@@ -1,0 +1,56 @@
+#pragma once
+
+#include "core/Params.h"
+
+namespace strata
+{
+// One-line help shown when the pointer rests on a control.
+inline const char* tooltipFor (int param)
+{
+    switch (param)
+    {
+        case Input: return "Input trim before the chain. Aim for peaks around -12 to -6 dBFS on hard palm mutes.";
+        case Output: return "Output level after the chain.";
+        case Pickup: return "Pickup voicing the DI enhancer works towards.";
+        case Tight: return "Cuts low end before distortion. Higher = tighter palm mutes.";
+        case Body: return "Lower mids of the DI signal.";
+        case Resonance: return "Moves the pickup's presence peak.";
+        case Attack: return "Brings out the pick attack.";
+        case Comp: return "Evens out level differences between notes.";
+        case Neural: return "Adds the learned treble detail. Lower it if pick noise or hiss gets too strong.";
+        case Blend: return "Mix between the original DI and the enhanced DI.";
+        case Solo: return "Hear the enhanced DI alone, before gate, pedal and amp.";
+        case Threshold: return "Gate opening level. Raise until the pauses are quiet.";
+        case Release: return "How fast the gate closes. Raise if held notes are cut off.";
+        case Drive: return "Pedal drive.";
+        case Tone: return "Pedal brightness.";
+        case Level: return "Pedal output into the amp.";
+        case PedalType: return "Pedal in front of the amp.";
+        case Gate: return "Noise gate on or off.";
+        case Boost: return "Pedal on or off.";
+        case Model: return "Amp voicing.";
+        case Gain: return "Preamp drive.";
+        case Bass: case Mid: case Treble: return "Tone stack.";
+        case Presence: return "Upper treble of the power stage.";
+        case Master: return "Amp level after the power stage.";
+        case Cabinet: return "Speaker cabinet, or your own impulse (User IR).";
+        case LowCut: return "Removes rumble below this frequency.";
+        case HighCut: return "Removes fizz above this frequency.";
+        case Focus: return "Darker tone, like moving the microphone to the speaker edge.";
+        case Room: return "Early reflections of the room.";
+        case CabLevel: return "Cabinet output level.";
+        case CabMix: return "Mix between amp without and with cabinet.";
+        case Chorus: return "Chorus amount. 0 % = off.";
+        case Rate: return "Chorus speed.";
+        case Delay: return "Delay amount. 0 % = off.";
+        case TimeMs: return "Delay time.";
+        case Feedback: return "Number of repeats.";
+        case Reverb: return "Reverb amount. 0 % = off.";
+        case Decay: return "Reverb time.";
+        default: break;
+    }
+    if (param >= Band1 && param <= Band8)
+        return "Boost or cut this octave band.";
+    return "";
+}
+} // namespace strata

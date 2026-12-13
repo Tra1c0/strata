@@ -1,14 +1,44 @@
 #pragma once
 
 #include "plugin/PluginProcessor.h"
+#include "ui/Bindings.h"
+#include "ui/Footer.h"
+#include "ui/Header.h"
+#include "ui/Pages.h"
+#include "ui/SectionTabs.h"
+#include "ui/StrataLookAndFeel.h"
 
-class StrataEditor final : public juce::AudioProcessorEditor
+class StrataEditor final : public juce::AudioProcessorEditor, private juce::Timer
 {
 public:
     explicit StrataEditor (StrataProcessor&);
+    ~StrataEditor() override;
 
     void paint (juce::Graphics&) override;
+    void resized() override;
+
+    void showSection (strata::Section);
+    strata::Section currentSection() const;
+
+    // Switches a section on or off as one host gesture (right-click on its tab).
+    void toggleSection (strata::Section);
+
+    int attachedParameterCount() const { return bindings.count(); }
 
 private:
+    void timerCallback() override;
+    int switchState() const;
+
+    StrataProcessor& processor;
+    strata::StrataLookAndFeel lookAndFeel;
+    strata::Bindings bindings;
+    juce::Component content;
+    std::unique_ptr<strata::Header> header;
+    std::unique_ptr<strata::SectionTabs> tabs;
+    std::array<std::unique_ptr<strata::Page>, 6> pages;
+    std::unique_ptr<strata::Footer> footer;
+    std::unique_ptr<juce::TooltipWindow> tooltips;
+    int lastSwitches = -1;
+
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (StrataEditor)
 };
