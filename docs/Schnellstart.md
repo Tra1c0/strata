@@ -7,7 +7,10 @@ lange IRs in der Cab-Sektion folgen in Phase 2, Teil B.
 
 ## Installieren
 
-- **VST3:** den ganzen Ordner `Strata.vst3` nach `C:\Program Files\Common Files\VST3` kopieren und in
+- **VST3 mit Skript:** im entpackten Download `Strata-installieren.cmd` doppelklicken und die
+  Administratorfrage bestätigen (DAW vorher schließen). Ein vorhandener Prototyp 0.2 heißt danach
+  `Strata-0.2.vst3` und bleibt zum Vergleich; ältere Builds landen in `%LOCALAPPDATA%\Strata\Backups`.
+- **VST3 von Hand:** den ganzen Ordner `Strata.vst3` nach `C:\Program Files\Common Files\VST3` kopieren und in
   der DAW neu scannen. Strata als Insert auf eine Mono-Gitarrenspur legen, Monitoring der Spur einschalten.
 - **Standalone:** `Strata.exe` starten.
 

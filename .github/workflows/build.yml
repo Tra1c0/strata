@@ -41,6 +41,18 @@ jobs:
           $p = Start-Process -FilePath pluginval\pluginval.exe -ArgumentList '--strictness-level','5','--validate-in-process','--validate','"build\Strata_artefacts\Release\VST3\Strata.vst3"' -NoNewWindow -PassThru -Wait
           exit $p.ExitCode
 
+      - name: Install script (test into a temporary folder, then bundle)
+        shell: pwsh
+        run: |
+          $t = Join-Path $env:RUNNER_TEMP 'vst3-test'
+          Copy-Item tools/install/* build/Strata_artefacts/Release/
+          & build/Strata_artefacts/Release/Install-Strata.ps1 -Target $t -NoPause
+          if (-not (Test-Path "$t/Strata.vst3/Contents")) { throw 'first install failed' }
+          & build/Strata_artefacts/Release/Install-Strata.ps1 -Target $t -NoPause
+          if (-not (Test-Path "$t/Strata.vst3/Contents")) { throw 'second install failed' }
+          if (Test-Path "$t/Strata-0.2.vst3") { throw 'a build was mistaken for the prototype' }
+          if (-not (Get-ChildItem "$env:LOCALAPPDATA/Strata/Backups" -Filter 'Strata-*.vst3')) { throw 'no backup made' }
+
       - name: Upload plugin and app
         uses: actions/upload-artifact@v4
         with:
@@ -48,3 +60,5 @@ jobs:
           path: |
             build/Strata_artefacts/Release/VST3/Strata.vst3
             build/Strata_artefacts/Release/Standalone/Strata.exe
+            build/Strata_artefacts/Release/Install-Strata.ps1
+            build/Strata_artefacts/Release/Strata-installieren.cmd
