@@ -1,0 +1,14 @@
+# Build output
+/build/
+/out/
+/.vs/
+CMakeUserPresets.json
+
+# Private material: own recordings, references, notes, downloaded tools
+/privat/
+
+# Audio stays out of the repo, except test fixtures
+*.wav
+*.mp3
+*.flac
+!/tests/fixtures/**
