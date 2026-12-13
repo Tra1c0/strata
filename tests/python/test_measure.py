@@ -62,3 +62,17 @@ def test_noise_floor_is_found_in_the_quietest_part():
     x = np.concatenate([noise, pluck(45, RATE, 1.0, seed=3) + noise[:RATE]])
     floor = noise_floor(Audio(x.astype(np.float32), RATE))
     assert np.all(floor.levels_db < -60)
+
+
+def test_folder_skips_empty_hidden_and_broken_files(tmp_path):
+    import soundfile as sf
+    from tools.dimatch.measure import measure_folder
+    sf.write(tmp_path / "good.wav", np.concatenate([np.zeros(RATE // 4, np.float32), pluck(45, RATE, 1.0, seed=2)]), RATE)
+    sf.write(tmp_path / "empty.wav", np.zeros(0, np.float32), RATE)
+    (tmp_path / "._good.wav").write_bytes(b"\x00\x05\x16\x07 mac metadata")
+    (tmp_path / "broken.wav").write_bytes(b"RIFF....not really")
+    warnings = []
+    m = measure_folder(tmp_path, warn=warnings.append)
+    assert len(m.notes) == 1
+    assert any("broken.wav" in w for w in warnings)
+    assert not any("._good" in w for w in warnings)

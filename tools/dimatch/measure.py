@@ -134,6 +134,8 @@ def decay_rates(audio: Audio, note: Note, bands=DECAY_BANDS, seconds: float = 1.
 def noise_floor(audio: Audio, window_s: float = 0.5) -> Spectrum:
     """Third-octave spectrum of the quietest stretch (the 'silence' part of a session)."""
     x, rate = audio.samples.astype(np.float64), audio.rate
+    if len(x) < 64:
+        return Spectrum(third_octaves(), np.full(len(third_octaves()), -200.0))
     w = int(window_s * rate)
     if len(x) < w:
         w = len(x)
@@ -163,12 +165,18 @@ def measure_audio(audio: Audio, min_db: float = -50.0) -> Measurement:
     return m
 
 
-def measure_folder(path: str | Path) -> Measurement:
-    """All notes of all audio files in a folder (recursively), with the lowest noise floor found."""
+def measure_folder(path: str | Path, warn=print) -> Measurement:
+    """All notes of all audio files in a folder (recursively), with the lowest noise floor found.
+    Hidden files (".", "._" metadata from zip archives) are skipped; unreadable files are reported and skipped."""
     total = Measurement()
-    files = sorted(p for p in Path(path).rglob("*") if p.suffix.lower() in AUDIO_SUFFIXES)
+    files = sorted(p for p in Path(path).rglob("*")
+                   if p.suffix.lower() in AUDIO_SUFFIXES and not p.name.startswith("."))
     for f in files:
-        m = measure_audio(load(f))
+        try:
+            m = measure_audio(load(f))
+        except (RuntimeError, ValueError, OSError) as e:
+            warn(f"Übersprungen (nicht lesbar): {f} – {e}")
+            continue
         total.notes += m.notes
         total.fmax = min(total.fmax, m.fmax)
         total.lossy_low_bitrate |= m.lossy_low_bitrate

@@ -38,6 +38,17 @@ void MatchEq::design (const std::vector<Band>& bands, float amount)
     }
 }
 
+void MatchEq::copyCoefficients (const MatchEq& other)
+{
+    used = other.used;
+    for (size_t i = 0; i < filters.size(); ++i)
+    {
+        auto& to = filters[i];
+        const auto& from = other.filters[i];
+        to.b0 = from.b0; to.b1 = from.b1; to.b2 = from.b2; to.a1 = from.a1; to.a2 = from.a2;
+    }
+}
+
 double MatchEq::magnitudeDb (double hz) const
 {
     double db = 0;

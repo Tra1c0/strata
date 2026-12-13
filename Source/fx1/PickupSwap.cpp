@@ -27,6 +27,16 @@ void PickupSwap::reset()
     limit.reset();
 }
 
+void PickupSwap::copyCoefficients (const PickupSwap& other)
+{
+    auto take = [] (Biquad& to, const Biquad& from)
+    {
+        to.b0 = from.b0; to.b1 = from.b1; to.b2 = from.b2; to.a1 = from.a1; to.a2 = from.a2;
+    };
+    take (swap, other.swap);
+    take (limit, other.limit);
+}
+
 double PickupSwap::magnitudeDb (double hz) const
 {
     return 20 * std::log10 (std::abs (swap.response (hz, sr) * limit.response (hz, sr)) + 1e-30);
@@ -51,19 +61,20 @@ void PickupSwap::design (const PickupModel& source, const PickupModel& target, f
     limit.identity();
 
     // Keep the largest boost at or below +12 dB with a high-shelf cut around the target resonance.
+    // 48 points from 30 Hz to 0.49 sr (geometric steps of about 17 %) find the peak within 0.1 dB
+    // for these smooth second-order shapes; at most three passes keep this cheap on the audio thread.
     auto peakDb = [this]
     {
         double best = -300;
-        for (int i = 0; i <= 96; ++i)
-        {
-            const double hz = 30.0 * std::pow ((0.49 * sr) / 30.0, i / 96.0);
+        const double step = std::pow ((0.49 * sr) / 30.0, 1.0 / 47.0);
+        double hz = 30.0;
+        for (int i = 0; i < 48; ++i, hz *= step)
             best = std::max (best, magnitudeDb (hz));
-        }
         return best;
     };
     double excess = peakDb() - maxBoostDb;
     double cut = 0;
-    for (int iteration = 0; excess > 0.05 && iteration < 6; ++iteration)
+    for (int iteration = 0; excess > 0.05 && iteration < 3; ++iteration)
     {
         cut += excess;
         limit.highShelf (std::min (ft * 0.7, 0.4 * sr), 0.7, -cut, sr);

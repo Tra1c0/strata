@@ -11,7 +11,8 @@ namespace
 {
 using json = nlohmann::json;
 
-float number (const json& obj, const char* key, float lo, float hi, const std::string& where)
+// Bounds are doubles: JSON 0.3 parses to the double closest to 0.3, which is below 0.3f.
+float number (const json& obj, const char* key, double lo, double hi, const std::string& where)
 {
     if (! obj.contains (key) || ! obj[key].is_number())
         throw std::runtime_error (where + "." + key + " missing or not a number");
@@ -28,7 +29,17 @@ std::string field (const json& obj, const char* key)
     return obj[key].get<std::string>();
 }
 
-std::vector<Profile> parseAll (const std::vector<const char*>& texts)
+size_t codePoints (const std::string& utf8)
+{
+    size_t n = 0;
+    for (unsigned char c : utf8)
+        n += (c & 0xC0) != 0x80;
+    return n;
+}
+
+// A shipped profile that fails to parse becomes a neutral placeholder, so the choice indices stay
+// stable and the plugin still loads; the tests require every shipped profile to parse.
+std::vector<Profile> parseAll (const std::vector<const char*>& texts, bool target)
 {
     std::vector<Profile> out;
     for (const char* t : texts)
@@ -36,7 +47,15 @@ std::vector<Profile> parseAll (const std::vector<const char*>& texts)
         std::string error;
         auto p = parseProfile (t, error);
         if (! p)
-            throw std::logic_error ("invalid factory profile: " + error);
+        {
+            Profile placeholder;
+            placeholder.id = "invalid";
+            placeholder.name = "(invalid profile)";
+            placeholder.reference = error;
+            placeholder.status = "draft";
+            placeholder.target = target;
+            p = placeholder;
+        }
         out.push_back (std::move (*p));
     }
     return out;
@@ -57,7 +76,7 @@ std::optional<Profile> parseProfile (std::string_view source, std::string& error
         p.id = field (j, "id");
         p.name = field (j, "name");
         // the selector shows about 26 characters of Segoe UI bold 16 without squeezing
-        if (p.name.size() > 26) throw std::runtime_error ("name longer than 26 characters");
+        if (codePoints (p.name) > 26) throw std::runtime_error ("name longer than 26 characters");
         p.reference = field (j, "reference");
         p.status = field (j, "status");
         if (p.status != "draft" && p.status != "matched" && p.status != "calibrated")
@@ -68,7 +87,7 @@ std::optional<Profile> parseProfile (std::string_view source, std::string& error
         if (type != "passive" && type != "active") throw std::runtime_error ("pickup.type must be passive or active");
         p.pickup.active = type == "active";
         p.pickup.resonanceHz = number (pk, "resonanceHz", 1000, 20000, "pickup");
-        p.pickup.q = number (pk, "q", 0.3f, 6, "pickup");
+        p.pickup.q = number (pk, "q", 0.3, 6, "pickup");
         p.pickup.levelDb = number (pk, "levelDb", -24, 24, "pickup");
         if (! j.contains ("eq") || ! j["eq"].is_array() || j["eq"].size() > (size_t) maxBands)
             throw std::runtime_error ("eq must be a list of at most 6 bands");
@@ -84,7 +103,7 @@ std::optional<Profile> parseProfile (std::string_view source, std::string& error
             else if (t == "highshelf") band.type = Band::Type::HighShelf;
             else throw std::runtime_error (where + ".type must be peak, lowshelf or highshelf");
             band.hz = number (b, "hz", 20, 20000, where);
-            band.q = number (b, "q", 0.2f, 8, where);
+            band.q = number (b, "q", 0.2, 8, where);
             band.db = number (b, "db", -12, 12, where);
             p.eq.push_back (band);
         }
@@ -103,13 +122,13 @@ std::optional<Profile> parseProfile (std::string_view source, std::string& error
 
 const std::vector<Profile>& factorySources()
 {
-    static const std::vector<Profile> list = parseAll (factory::sourceJson());
+    static const std::vector<Profile> list = parseAll (factory::sourceJson(), false);
     return list;
 }
 
 const std::vector<Profile>& factoryTargets()
 {
-    static const std::vector<Profile> list = parseAll (factory::targetJson());
+    static const std::vector<Profile> list = parseAll (factory::targetJson(), true);
     return list;
 }
 } // namespace strata

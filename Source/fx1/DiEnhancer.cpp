@@ -40,23 +40,37 @@ void DiEnhancer::prepare (float sampleRate)
     active = 0;
     source = target = -1;
     fadeLeft = 0;
+    designed[0] = designed[1] = DesignKey {};
     fadeLength = std::max (1, (int) (crossfadeSeconds * sr));
 }
 
-void DiEnhancer::design (Chain& c, int src, int tgt, const Values& v) const
+void DiEnhancer::design (int slot, int src, int tgt, const Values& v)
 {
     const auto& from = factorySources()[(size_t) src];
     const auto& to = factoryTargets()[(size_t) tgt];
     const float match = v[Match] * 0.01f;
-    if (v[Tight] > 0) c.tight.highPass (25.0 + 1.25 * v[Tight], 0.65, sr);
-    else c.tight.identity();
-    if (v[Body] != 0) c.body.peak (240.0, 0.77, v[Body], sr);
-    else c.body.identity();
-    c.swap.design (from.pickup, to.pickup, match);
-    c.eq.design (to.eq, match);
-    c.level = db ((to.pickup.levelDb - from.pickup.levelDb) * match);
-    c.dynamics.set (std::min (1.0f, to.comp * v[Comp] / 50.0f), std::min (1.0f, to.pick * v[Pick] / 50.0f));
-    c.refresh.set (v[Refresh] * 0.01f);
+    auto& first = chains[0][slot];
+    auto& second = chains[1][slot];
+
+    const DesignKey key { src, tgt, match };
+    if (! (designed[slot] == key))
+    {
+        first.swap.design (from.pickup, to.pickup, match);
+        first.eq.design (to.eq, match);
+        second.swap.copyCoefficients (first.swap);
+        second.eq.copyCoefficients (first.eq);
+        designed[slot] = key;
+    }
+    for (auto* c : { &first, &second })
+    {
+        if (v[Tight] > 0) c->tight.highPass (25.0 + 1.25 * v[Tight], 0.65, sr);
+        else c->tight.identity();
+        if (v[Body] != 0) c->body.peak (240.0, 0.77, v[Body], sr);
+        else c->body.identity();
+        c->level = db ((to.pickup.levelDb - from.pickup.levelDb) * match);
+        c->dynamics.set (std::min (1.0f, to.comp * v[Comp] / 50.0f), std::min (1.0f, to.pick * v[Pick] / 50.0f));
+        c->refresh.set (v[Refresh] * 0.01f);
+    }
 }
 
 void DiEnhancer::configure (const Values& v)
@@ -74,6 +88,7 @@ void DiEnhancer::configure (const Values& v)
         const int next = 1 - active;
         for (auto& channel : chains)
             channel[next] = channel[active];
+        designed[next] = designed[active];
         active = next;
         fadeLeft = fadeLength;
         fadeSource = source;
@@ -81,13 +96,10 @@ void DiEnhancer::configure (const Values& v)
         source = src;
         target = tgt;
     }
-    for (auto& channel : chains)
-    {
-        design (channel[active], source, target, v);
-        // the outgoing chain keeps its old profile, but follows the knobs
-        if (fadeLeft > 0)
-            design (channel[1 - active], fadeSource, fadeTarget, v);
-    }
+    design (active, source, target, v);
+    // the outgoing chain keeps its old profile, but follows the knobs
+    if (fadeLeft > 0)
+        design (1 - active, fadeSource, fadeTarget, v);
 }
 
 void DiEnhancer::process (Chunk& chunk, const Values& v)

@@ -33,7 +33,16 @@ private:
         float run (float x);
     };
 
-    void design (Chain& c, int source, int target, const Values& v) const;
+    struct DesignKey
+    {
+        int source = -1, target = -1;
+        float match = -1;
+        bool operator== (const DesignKey&) const = default;
+    };
+
+    // Designs channel 0 of a chain slot and copies the coefficients to channel 1. The expensive
+    // pickup swap and EQ are only redesigned when source, target or match change.
+    void design (int slot, int source, int target, const Values& v);
 
     float sr = 48000;
     Chain chains[2][2];               // [channel][A/B] – B only while cross-fading to a new profile
@@ -41,6 +50,7 @@ private:
     int source = -1, target = -1;
     int fadeSource = 0, fadeTarget = 0;  // profile of the outgoing chain during a cross-fade
     int fadeLeft = 0, fadeLength = 1;
+    DesignKey designed[2];
     legacy::DILayer neural[2];
     legacy::Biquad edge[2];
 };

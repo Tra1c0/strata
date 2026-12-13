@@ -35,6 +35,22 @@ TEST_CASE ("a valid profile parses with all fields", "[profile]")
     REQUIRE (p->draft());
 }
 
+TEST_CASE ("values exactly on the limits are accepted, like the Python tool accepts them", "[profile]")
+{
+    std::string error;
+    REQUIRE (parseProfile (with ("\"q\": 0.8", "\"q\": 0.3"), error).has_value());
+    REQUIRE (parseProfile (with ("\"q\": 1.0", "\"q\": 0.2"), error).has_value());
+    REQUIRE (parseProfile (with ("\"name\": \"Test\"", "\"name\": \"Ärgerlich Überlänge äöü 26\""), error).has_value());
+}
+
+TEST_CASE ("shipped profiles are all valid (no placeholders)", "[profile]")
+{
+    for (const auto& p : factoryTargets())
+        REQUIRE (p.id != "invalid");
+    for (const auto& p : factorySources())
+        REQUIRE (p.id != "invalid");
+}
+
 TEST_CASE ("broken or out-of-range profiles are rejected with a message", "[profile]")
 {
     const std::string broken[] = {

@@ -22,6 +22,8 @@ public:
         return x;
     }
     double magnitudeDb (double hz) const;
+    // Takes another instance's coefficients, keeping this one's filter state.
+    void copyCoefficients (const MatchEq& other);
 
 private:
     double sr = 48000;

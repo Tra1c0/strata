@@ -19,6 +19,8 @@ public:
     float tick (float x) { return limit.tick (swap.tick (x)); }
 
     double magnitudeDb (double hz) const;
+    // Takes another instance's coefficients, keeping this one's filter state.
+    void copyCoefficients (const PickupSwap& other);
     bool stable() const { return swap.stable() && limit.stable(); }
 
 private:
