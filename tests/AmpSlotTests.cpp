@@ -15,11 +15,10 @@
 using namespace strata;
 
 // ------------------------------------------------------------------ allocation counter
-namespace
-{
+#include "AllocationCounter.h"
+
 thread_local bool countAllocations = false;
 thread_local long allocations = 0;
-} // namespace
 
 void* operator new (std::size_t size)
 {

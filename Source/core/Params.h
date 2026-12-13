@@ -19,6 +19,8 @@ enum Param : int
     Gate, Threshold, Release, Boost, Drive, Tone, Level, PedalType,
     Model, Gain, Bass, Mid, Treble, Presence, Master,
     Cabinet, LowCut, HighCut, Focus, Room, CabLevel, CabMix, CabWithCapture,
+    CabAOn, CabALevel, CabAPan, CabADelay, CabAPhase,
+    CabBOn, CabBModel, CabBLevel, CabBPan, CabBDelay, CabBPhase,
     Band1, Band2, Band3, Band4, Band5, Band6, Band7, Band8,
     Chorus, Rate, Delay, TimeMs, Feedback, Reverb, Decay,
     Count
@@ -85,6 +87,18 @@ inline constexpr std::array<Definition, Count> defs {{
     { "cab_level", "Cab level", "dB", -18, 12, 0 },
     { "cab_mix", "Cab mix", "%", 0, 100, 100 },
     { "cab_with_capture", "Use cab anyway", "", 0, 1, 0, 1 }, // cab after a capture that has one
+    // Two impulse slots. Slot A takes its source from cab_model; the defaults leave the prototype sound unchanged.
+    { "cab_a_on", "Slot A", "", 0, 1, 1, 1 },
+    { "cab_a_level", "A level", "dB", -18, 12, 0 },
+    { "cab_a_pan", "A pan", "%", -100, 100, 0 },
+    { "cab_a_delay", "A delay", "ms", 0, 1, 0 },
+    { "cab_a_phase", "A phase", "", 0, 1, 0, 1 },
+    { "cab_b_on", "Slot B", "", 0, 1, 0, 1 },
+    { "cab_b_model", "B cabinet", "", 0, 3, 0, 3 },
+    { "cab_b_level", "B level", "dB", -18, 12, 0 },
+    { "cab_b_pan", "B pan", "%", -100, 100, 0 },
+    { "cab_b_delay", "B delay", "ms", 0, 1, 0 },
+    { "cab_b_phase", "B phase", "", 0, 1, 0, 1 },
     { "eq_80", "80 Hz", "dB", -12, 12, 1 },
     { "eq_160", "160 Hz", "dB", -12, 12, 0 },
     { "eq_320", "320 Hz", "dB", -12, 12, -2.5f },

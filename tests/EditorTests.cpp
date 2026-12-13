@@ -169,4 +169,32 @@ TEST_CASE ("page snapshots", "[.snapshot]")
         out.truncate();
         juce::PNGImageFormat().writeImageToStream (image, out);
     }
+    // Impulse slot views, slot B with a user impulse.
+    std::vector<float> ir (2000);
+    for (size_t i = 0; i < ir.size(); ++i)
+        ir[i] = std::exp (-0.004f * (float) i) * ((i * 31) % 7 < 3 ? 0.5f : -0.4f);
+    REQUIRE (p.loadImpulseSamples (1, ir, 48000, "My room mic, far.wav", error));
+    for (int v = 0; v < 3; ++v)
+    {
+        std::function<juce::Button* (juce::Component&)> find = [&] (juce::Component& c) -> juce::Button*
+        {
+            for (auto* d : c.getChildren())
+            {
+                if (auto* b = dynamic_cast<juce::Button*> (d); b != nullptr && b->getComponentID() == "cabView" + juce::String (v))
+                    return b;
+                if (auto* b = find (*d))
+                    return b;
+            }
+            return nullptr;
+        };
+        auto* button = find (editor);
+        REQUIRE (button != nullptr);
+        button->onClick(); // triggerClick() is asynchronous
+        editor.refreshFromState();
+        const auto image = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
+        juce::FileOutputStream out (juce::File (dir).getChildFile ("cab-view" + juce::String (v) + ".png"));
+        out.setPosition (0);
+        out.truncate();
+        juce::PNGImageFormat().writeImageToStream (image, out);
+    }
 }

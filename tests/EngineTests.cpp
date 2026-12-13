@@ -104,9 +104,11 @@ TEST_CASE ("every parameter changes the sound", "[engine]")
         auto a = base, b = base;
         if (i >= Source && i <= Blend)
             a[Solo] = b[Solo] = 1;
+        if (i >= CabBModel && i <= CabBPhase) // slot B parameters act only while slot B plays
+            a[CabBOn] = b[CabBOn] = 1;
         a[(size_t) i] = defs[(size_t) i].min;
         b[(size_t) i] = defs[(size_t) i].max;
-        if (i == Cabinet)
+        if (i == Cabinet || i == CabBModel)
             b[(size_t) i] = 2;
         if (i == Refresh)   // refresh needs decaying notes: use a stronger setting on the plucked part
             a[Pick] = b[Pick] = 0;

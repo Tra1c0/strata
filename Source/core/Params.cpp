@@ -31,9 +31,11 @@ const char* option (int param, int index)
         const auto& list = param == Source ? factorySources() : factoryTargets();
         return (index >= 0 && index < (int) list.size()) ? list[(size_t) index].name.c_str() : "";
     }
-    const int row = param == PedalType ? 1 : param == Model ? 2 : param == Cabinet ? 3 : -1;
+    const int row = param == PedalType ? 1 : param == Model ? 2 : (param == Cabinet || param == CabBModel) ? 3 : -1;
     if (row >= 0)
         return (index >= 0 && index < 4 && choices[row][index] != nullptr) ? choices[row][index] : "";
+    if (param == CabAPhase || param == CabBPhase)
+        return index ? "Inverted" : "Normal";
     return index ? "On" : "Off";
 }
 
@@ -46,6 +48,14 @@ std::string format (int param, float value)
     char text[48];
     if (param == Rate)
         std::snprintf (text, sizeof text, "%.2f Hz", value);
+    else if (param == CabAPan || param == CabBPan)
+    {
+        if (std::abs (value) < 0.5f)
+            return "Center";
+        std::snprintf (text, sizeof text, "%s %.0f", value < 0 ? "L" : "R", std::abs (value));
+    }
+    else if (param == CabADelay || param == CabBDelay)
+        std::snprintf (text, sizeof text, "%.2f ms", value);
     else if (param == Decay)
         std::snprintf (text, sizeof text, "%.1f s", value);
     else if (d.min < 0)
@@ -74,7 +84,7 @@ Section sectionOf (int param)
     if (param <= Blend) return Section::FX1;
     if (param <= PedalType) return Section::FX2;
     if (param <= Master) return Section::Amp;
-    if (param <= CabWithCapture) return Section::Cab;
+    if (param <= CabBPhase) return Section::Cab;
     if (param <= Band8) return Section::EQ;
     return Section::FX3;
 }

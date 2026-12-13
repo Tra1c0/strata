@@ -10,6 +10,7 @@
 #include <memory>
 
 namespace strata::amp { class AmpSlot; }
+namespace strata::cab { class CabSlot; }
 
 namespace strata
 {
@@ -34,6 +35,9 @@ public:
     // The amp stage, for handing over captures.
     amp::AmpSlot& amp() { return *ampStage; }
 
+    // The cab stage, for handing over impulses.
+    cab::CabSlot& cab() { return *cabStage; }
+
 private:
     void configure (bool advance);
 
@@ -41,6 +45,7 @@ private:
     Tuner& tuner;
     std::array<std::unique_ptr<Module>, 6> slots; // FX1, FX2, Amp, Cab, EQ, FX3
     amp::AmpSlot* ampStage = nullptr;
+    cab::CabSlot* cabStage = nullptr;
 
     Values v {}, target {};
     float sr = 48000, smooth = 0, dbIn = 1, dbOut = 1;

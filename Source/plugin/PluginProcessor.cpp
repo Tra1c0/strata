@@ -1,16 +1,21 @@
 #include "plugin/PluginProcessor.h"
 
+#include "cab/CabSlot.h"
 #include "core/Presets.h"
 #include "legacy/IrDecode.h"
 #include "plugin/ParameterLayout.h"
 #include "plugin/PluginEditor.h"
+
+#include <juce_audio_formats/juce_audio_formats.h>
 
 namespace
 {
 const juce::Identifier rootType { "STRATA" };
 const juce::Identifier impulseType { "Impulse" };
 const juce::Identifier captureType { "Capture" };
-constexpr int stateVersion = 2;          // 2: capture and calibration; 1 still loads
+const juce::Identifier impulsesType { "Impulses" };
+const juce::Identifier slotType { "Slot" };
+constexpr int stateVersion = 3;          // 3: two impulse slots; 2: capture and calibration; 1 still loads
 constexpr size_t maxCaptureFileBytes = 16u * 1024u * 1024u;
 constexpr size_t maxImpulseFileBytes = 32u * 1024u * 1024u;
 } // namespace
@@ -46,6 +51,7 @@ void StrataProcessor::prepareToPlay (double sampleRate, int)
     engine.prepare ((float) sampleRate);
     demo.reset();
     rebuildCapture();
+    rebuildImpulses();
 }
 
 bool StrataProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
@@ -108,7 +114,7 @@ void StrataProcessor::setCurrentProgram (int index)
     program.store (index);
 }
 
-bool StrataProcessor::loadImpulse (const juce::File& file, juce::String& error)
+bool StrataProcessor::loadImpulse (int slot, const juce::File& file, juce::String& error)
 {
     if (! file.existsAsFile())
     {
@@ -120,24 +126,101 @@ bool StrataProcessor::loadImpulse (const juce::File& file, juce::String& error)
         error = "The file is larger than 32 MB.";
         return false;
     }
-    juce::MemoryBlock data;
-    if (! file.loadFileAsData (data))
+    juce::AudioFormatManager formats;
+    formats.registerBasicFormats();
+    std::unique_ptr<juce::AudioFormatReader> reader (formats.createReaderFor (file));
+    if (reader == nullptr || reader->numChannels < 1 || reader->lengthInSamples <= 0 || reader->sampleRate < 8000)
+    {
+        error = "Not a usable impulse: WAV, AIFF or FLAC, mono or stereo.";
+        return false;
+    }
+    const auto frames = (int) std::min<juce::int64> (reader->lengthInSamples,
+                                                     (juce::int64) std::ceil (reader->sampleRate * strata::cab::MaxImpulseSeconds) + 64);
+    const int channels = (int) std::min (2u, reader->numChannels);
+    juce::AudioBuffer<float> buffer (channels, frames);
+    if (! reader->read (&buffer, 0, frames, 0, true, channels > 1))
     {
         error = "The file could not be read.";
         return false;
     }
-    const auto* bytes = static_cast<const uint8_t*> (data.getData());
-    strata::Impulse ir;
-    if (! strata::decodeIR (std::vector<uint8_t> (bytes, bytes + data.getSize()), ir))
+    std::vector<float> mono ((size_t) frames);
+    for (int c = 0; c < channels; ++c)
+        for (int i = 0; i < frames; ++i)
+            mono[(size_t) i] += buffer.getSample (c, i) / (float) channels;
+    return loadImpulseSamples (slot, mono, reader->sampleRate, file.getFileName(), error);
+}
+
+bool StrataProcessor::loadImpulseSamples (int slot, const std::vector<float>& mono, double fileRate,
+                                          const juce::String& name, juce::String& error, bool select)
+{
+    slot &= 1;
+    std::string message;
+    const auto prepared = strata::cab::prepareImpulse (mono, fileRate, engineRate(), message);
+    auto conv = prepared.empty() ? nullptr : strata::cab::Convolver::build (prepared, engineRate(), message);
+    if (conv == nullptr)
     {
-        error = "Not a usable impulse: uncompressed WAV, mono or stereo, 16/24/32-bit PCM or 32-bit float.";
+        error = juce::String (message);
         return false;
     }
-    const auto name = file.getFileName().toStdString().substr (0, sizeof (ir.name) - 1);
-    std::copy (name.begin(), name.end(), ir.name);
-    const juce::ScopedLock lock (impulseWriteLock);
-    impulses.publish (ir);
+    {
+        const juce::ScopedLock lock (impulseWriteLock);
+        // Keep only what can play (one second plus the resampler's margin), so states stay small.
+        const auto keep = std::min (mono.size(), (size_t) std::ceil (fileRate * strata::cab::MaxImpulseSeconds) + 64);
+        userImpulses[(size_t) slot] = { std::vector<float> (mono.begin(), mono.begin() + (long) keep), fileRate, name };
+        engine.cab().impulses (slot).post (std::move (conv));
+    }
+    if (select)
+    {
+        auto set = [this] (const char* id, float value)
+        {
+            if (auto* p = state.getParameter (id))
+                p->setValueNotifyingHost (p->convertTo0to1 (value));
+        };
+        set (slot == 0 ? "cab_model" : "cab_b_model", (float) strata::cab::UserImpulse);
+        set (slot == 0 ? "cab_a_on" : "cab_b_on", 1.0f);
+    }
     return true;
+}
+
+bool StrataProcessor::buildImpulse (int slot)
+{
+    const juce::ScopedLock lock (impulseWriteLock);
+    const auto& stored = userImpulses[(size_t) slot];
+    if (stored.samples.empty())
+        return false;
+    std::string message;
+    const auto prepared = strata::cab::prepareImpulse (stored.samples, stored.rate, engineRate(), message);
+    auto conv = prepared.empty() ? nullptr : strata::cab::Convolver::build (prepared, engineRate(), message);
+    if (conv == nullptr)
+        return false;
+    engine.cab().impulses (slot).post (std::move (conv));
+    return true;
+}
+
+void StrataProcessor::rebuildImpulses()
+{
+    for (int slot = 0; slot < 2; ++slot)
+    {
+        const auto* playing = engine.cab().playing (slot);
+        if (playing == nullptr || std::abs (playing->hostRate() - engineRate()) > 0.5)
+            buildImpulse (slot);
+    }
+}
+
+void StrataProcessor::unloadImpulse (int slot)
+{
+    slot &= 1;
+    const juce::ScopedLock lock (impulseWriteLock);
+    userImpulses[(size_t) slot] = {};
+    engine.cab().impulses (slot).cancel();
+    engine.cab().impulses (slot).collect();
+    engine.cab().unload (slot);
+}
+
+bool StrataProcessor::hasImpulse (int slot) const
+{
+    const juce::ScopedLock lock (impulseWriteLock);
+    return ! userImpulses[(size_t) (slot & 1)].samples.empty() || ((slot & 1) == 0 && impulses.current().length > 0);
 }
 
 // ------------------------------------------------------------------------------- captures
@@ -399,9 +482,13 @@ void StrataProcessor::copyToOtherSlot()
     getStateInformation (slots[(size_t) (1 - slotIndex)]);
 }
 
-juce::String StrataProcessor::impulseName() const
+juce::String StrataProcessor::impulseName (int slot) const
 {
-    return juce::String::fromUTF8 (impulses.current().name);
+    const juce::ScopedLock lock (impulseWriteLock);
+    const auto& stored = userImpulses[(size_t) (slot & 1)];
+    if (! stored.samples.empty())
+        return stored.name;
+    return (slot & 1) == 0 ? juce::String::fromUTF8 (impulses.current().name) : juce::String();
 }
 
 void StrataProcessor::getStateInformation (juce::MemoryBlock& destData)
@@ -422,6 +509,25 @@ void StrataProcessor::getStateInformation (juce::MemoryBlock& destData)
     juce::MemoryBlock samples (ir.data.data(), ir.length * sizeof (float));
     impulse.setProperty ("data", samples.toBase64Encoding(), nullptr);
     root.appendChild (impulse, nullptr);
+
+    {
+        const juce::ScopedLock lock (impulseWriteLock);
+        juce::ValueTree slotsTree (impulsesType);
+        for (int k = 0; k < 2; ++k)
+        {
+            const auto& stored = userImpulses[(size_t) k];
+            if (stored.samples.empty())
+                continue;
+            juce::ValueTree node (slotType);
+            node.setProperty ("index", k, nullptr);
+            node.setProperty ("name", stored.name, nullptr);
+            node.setProperty ("rate", stored.rate, nullptr);
+            juce::MemoryBlock data (stored.samples.data(), stored.samples.size() * sizeof (float));
+            node.setProperty ("data", data.toBase64Encoding(), nullptr);
+            slotsTree.appendChild (node, nullptr);
+        }
+        root.appendChild (slotsTree, nullptr);
+    }
 
     {
         const juce::ScopedLock lock (captureLock);
@@ -483,10 +589,38 @@ bool StrataProcessor::restoreState (const void* data, int sizeInBytes)
         std::copy (name.begin(), name.end(), ir.name);
     }
 
+    // Long impulses (version 3): samples as read from the file, rebuilt for the current rate.
+    std::array<StoredImpulse, 2> stored;
+    for (const auto& node : root.getChildWithName (impulsesType))
+    {
+        const int k = (int) node.getProperty ("index", -1);
+        const double fileRate = (double) node.getProperty ("rate", 0.0);
+        juce::MemoryBlock samples;
+        if (k < 0 || k > 1 || ! (fileRate >= 8000 && fileRate <= 768000)
+            || ! samples.fromBase64Encoding (node.getProperty ("data").toString()) || samples.getSize() % sizeof (float) != 0
+            || samples.getSize() / sizeof (float) > (size_t) std::ceil (fileRate * strata::cab::MaxImpulseSeconds) + 64)
+            return false;
+        auto& s = stored[(size_t) k];
+        s.samples.resize (samples.getSize() / sizeof (float));
+        std::memcpy (s.samples.data(), samples.getData(), samples.getSize());
+        for (float x : s.samples)
+            if (! std::isfinite (x) || std::abs (x) > 64.0f)
+                return false;
+        s.rate = fileRate;
+        s.name = node.getProperty ("name").toString();
+    }
+
     state.replaceState (params);
     {
         const juce::ScopedLock lock (impulseWriteLock);
         impulses.publish (ir);
+    }
+    for (int k = 0; k < 2; ++k)
+    {
+        juce::String error;
+        if (stored[(size_t) k].samples.empty()
+            || ! loadImpulseSamples (k, stored[(size_t) k].samples, stored[(size_t) k].rate, stored[(size_t) k].name, error, false))
+            unloadImpulse (k);
     }
     program.store (index);
 

@@ -58,8 +58,37 @@ TEST_CASE ("state round-trips parameters, program and impulse", "[processor]")
         REQUIRE (valueOf (b, i) == valueOf (a, i));
     REQUIRE (b.getCurrentProgram() == 4);
     REQUIRE (b.impulseName() == "strata-test-ir.wav");
-    REQUIRE (b.impulse().length == 2);
-    REQUIRE (b.impulse().data == a.impulse().data);
+    REQUIRE (b.hasImpulse (0));
+    REQUIRE_FALSE (b.hasImpulse (1));
+}
+
+TEST_CASE ("both impulse slots survive save and load", "[processor][cab]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor a;
+    a.prepareToPlay (48000, 128);
+    std::vector<float> longIr (66150); // 1.5 s at 44.1 kHz: only the first second is kept
+    for (size_t i = 0; i < longIr.size(); ++i)
+        longIr[i] = std::exp (-0.0005f * (float) i) * ((i * 7919) % 13 < 6 ? 0.3f : -0.3f);
+    juce::String error;
+    REQUIRE (a.loadImpulseSamples (1, longIr, 44100, "room.wav", error));
+    REQUIRE (a.loadImpulse (writeTempFile ("strata-a.wav", twoSampleWav.data(), twoSampleWav.size()), error));
+    REQUIRE (valueOf (a, CabBOn) == 1.0f);
+    REQUIRE (valueOf (a, CabBModel) == 3.0f);
+    REQUIRE (valueOf (a, Cabinet) == 3.0f);
+
+    juce::MemoryBlock state;
+    a.getStateInformation (state);
+    StrataProcessor b;
+    b.prepareToPlay (96000, 128);
+    b.setStateInformation (state.getData(), (int) state.getSize());
+    REQUIRE (b.impulseName (0) == "strata-a.wav");
+    REQUIRE (b.impulseName (1) == "room.wav");
+
+    REQUIRE (b.engineRate() == 96000);
+    a.unloadImpulse (1);
+    REQUIRE_FALSE (a.hasImpulse (1));
+    REQUIRE (a.impulseName (1).isEmpty());
 }
 
 TEST_CASE ("broken state data changes nothing", "[processor][review]")
@@ -136,7 +165,7 @@ TEST_CASE ("a broken impulse file is rejected and the old one stays", "[processo
     REQUIRE_FALSE (p.loadImpulse (writeTempFile ("strata-bad.wav", junk, sizeof junk), error));
     REQUIRE (error.isNotEmpty());
     REQUIRE (p.impulseName() == "strata-good.wav");
-    REQUIRE (p.impulse().length == 2);
+    REQUIRE (p.hasImpulse (0));
     REQUIRE_FALSE (p.loadImpulse (juce::File ("C:/does/not/exist.wav"), error));
 }
 

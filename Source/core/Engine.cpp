@@ -1,6 +1,7 @@
 #include "core/Engine.h"
 
 #include "amp/AmpSlot.h"
+#include "cab/CabSlot.h"
 #include "fx1/DiEnhancer.h"
 #include "legacy/LegacyModules.h"
 
@@ -39,7 +40,9 @@ Engine::Engine (IrExchange& impulses, Tuner& t)
     auto ampSlot = std::make_unique<amp::AmpSlot>();
     ampStage = ampSlot.get();
     slots[2] = std::move (ampSlot);
-    slots[3] = std::make_unique<legacy::LegacyCab> (irs);
+    auto cabSlot = std::make_unique<cab::CabSlot> (irs);
+    cabStage = cabSlot.get();
+    slots[3] = std::move (cabSlot);
     slots[4] = std::make_unique<legacy::LegacyEq>();
     slots[5] = std::make_unique<legacy::LegacyPost>();
 }

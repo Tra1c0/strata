@@ -1,4 +1,4 @@
-# Phase 2 – Bericht (Teil A: Amp-Captures)
+# Phase 2 – Bericht (Amp-Captures und Cab)
 
 Stand 13.12.2026, Branch `phase-2-amp-z0ovvx`. Gemessen unter Linux im Build-Container, nicht auf dem
 Test-PC (i3-9100). Wiederholen: `StrataTests "[.measure]"`.
@@ -10,6 +10,19 @@ Test-PC (i3-9100). Wiederholen: `StrataTests "[.measure]"`.
   Umrechnung fremder Abtastraten mit gemeldeter Latenz, Box-Erkennung über `gear_type`.
 - Zustand Version 2 mit eingebettetem Capture; Version 1 lädt weiter.
 - Oberfläche: LOAD CAPTURE mit Menü (Laden, Entfernen, Full/Lite, Kalibrierung), EXTRA CAB.
+
+## Teil B: Cab mit zwei IR-Slots
+
+- `cab::CabSlot` ersetzt die Prototyp-Box: Slot A und B mit Pegel, Pan (Balance), Verzögerung 0–1 ms,
+  Phase, an/aus; danach die bisherigen Filter. Werkskurven laufen weiter über den Prototyp-FIR, Slot A
+  allein ist bitgleich mit der Prototyp-Box (Test).
+- Eigene IRs: WAV/AIFF/FLAC beliebiger Rate, Mitte aus Stereo, Fensterte-Sinc-Umrechnung auf die
+  Host-Rate, auf 1 s gekürzt (10 ms Ausblendung), Energie wie `decodeIR` und unabhängig von der Rate
+  (Test 48 gegen 96 kHz: < 0,2 dB). Faltung ohne Latenz über `TwoStageFFTConvolver` (Kopf 64, Schwanz 1024),
+  Abweichung zur direkten Faltung < −90 dB.
+- Übergabe wie bei Captures (`Handoff`), 20 ms Überblendung, kein `new`/`delete` im Audio-Thread (Test).
+- Zustand Version 3: beide IRs als eingebettete Samples mit Originalrate; Version 1 und 2 laden weiter.
+- CAB-Seite: Ansichten FILTERS / SLOT A / SLOT B.
 
 ## Geprüft (automatisch)
 
@@ -68,7 +81,6 @@ Das CPU-Ziel (< 10 % auf dem i3-9100) ist hier nicht prüfbar.
 
 ## Offen (Teil B und Folgeschritte)
 
-- Cab: zwei IR-Slots, IRs beliebiger Rate bis 1 s (FFTConvolver ist eingebunden, noch nicht verdrahtet).
 - Engine stufenweise (siehe Rechenzeit).
 - NAM-Kern prüft bei WaveNet/ConvNet die Gewichtszahl erst nach dem Lesen; eine abgeschnittene Datei kann
   dort über das Ende lesen, bevor sie abgelehnt wird. LSTM prüft Strata vorher selbst. Upstream melden.

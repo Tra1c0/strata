@@ -4,6 +4,7 @@
 #include "ui/Theme.h"
 #include "ui/Tooltips.h"
 
+#include "cab/CabSlot.h"
 #include "fx1/Profile.h"
 
 #include <BinaryData.h>
@@ -158,35 +159,73 @@ Page::Page (int i, StrataProcessor& p, Bindings& b)
             captureMenu.setBounds (505, 393, 135, 39);
             break;
         case 3:
+        {
             addKnobs (bindings, { LowCut, HighCut, Focus, Room, CabLevel, CabMix });
-            loadIr.setTooltip ("Load a cabinet impulse response (WAV)");
-            loadIr.onClick = [this]
+            for (auto& k : knobs)
+                filterKnobs.push_back (k.get());
+            // Two impulse slots, each on its own view of the knob grid.
+            const int slotParams[2][5] = { { CabALevel, CabAPan, CabADelay, CabAOn, CabAPhase },
+                                           { CabBLevel, CabBPan, CabBDelay, CabBOn, CabBPhase } };
+            for (int k = 0; k < 2; ++k)
             {
-                chooser = std::make_unique<juce::FileChooser> ("Load a cabinet impulse (WAV)", juce::File(), "*.wav");
-                juce::Component::SafePointer<Page> self (this);
-                chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
-                                      [self] (const juce::FileChooser& fc)
-                                      {
-                                          if (self == nullptr || fc.getResult() == juce::File())
-                                              return;
-                                          juce::String error;
-                                          if (self->processor.loadImpulse (fc.getResult(), error))
-                                              setParam (self->bindings, Cabinet, 3.0f);
-                                          else
-                                              juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Strata", error);
-                                          self->repaint();
-                                      });
-            };
-            addAndMakeVisible (loadIr);
-            loadIr.setBounds (505, 393, 135, 39);
+                auto& c = cabSlots[k];
+                const size_t first = knobs.size();
+                addKnobsAt (bindings, { { slotParams[k][0], { 590, 91 } }, { slotParams[k][1], { 792, 91 } },
+                                        { slotParams[k][2], { 994, 91 } } });
+                for (size_t j = first; j < knobs.size(); ++j)
+                    c.knobs.push_back (knobs[j].get());
+                const char* slotName = k == 0 ? "A" : "B";
+                c.on.setClickingTogglesState (true);
+                c.on.setTooltip (tooltipFor (slotParams[k][3]));
+                bindings.button (slotParams[k][3], c.on);
+                c.on.onStateChange = [&c, slotName]
+                { c.on.setButtonText (juce::String ("SLOT ") + slotName + (c.on.getToggleState() ? " ON" : " OFF")); };
+                c.phase.setClickingTogglesState (true);
+                c.phase.setTooltip (tooltipFor (slotParams[k][4]));
+                bindings.button (slotParams[k][4], c.phase);
+                c.phase.onStateChange = [&c] { c.phase.setButtonText (c.phase.getToggleState() ? "PHASE INVERTED" : "PHASE NORMAL"); };
+                c.load.setTooltip ("Load your own impulse into this slot (WAV, AIFF or FLAC, any sample rate, up to 1 s)");
+                c.load.onClick = [this, k] { chooseImpulse (k); };
+                c.remove.setTooltip ("Remove this slot's own impulse");
+                c.remove.onClick = [this, k] { processor.unloadImpulse (k); refresh(); repaint(); };
+                c.on.onStateChange();
+                c.phase.onStateChange();
+                for (auto* b2 : { &c.on, &c.phase, &c.load, &c.remove })
+                    addChildComponent (*b2);
+                c.on.setBounds (505, 215, 135, 40);
+                c.phase.setBounds (655, 215, 160, 40);
+                c.load.setBounds (505, 275, 135, 40);
+                c.remove.setBounds (655, 275, 135, 40);
+            }
+            for (int m = 0; m <= defs[CabBModel].steps; ++m)
+                sourceB.addItem (option (CabBModel, m), m + 1);
+            sourceB.setTitle ("Slot B cabinet");
+            sourceB.setTooltip (tooltipFor (CabBModel));
+            bindings.combo (CabBModel, sourceB);
+            addChildComponent (sourceB);
+            sourceB.setBounds (830, 215, 250, 40);
+
+            for (int v = 0; v < 3; ++v)
+            {
+                auto& b2 = viewButtons[v];
+                b2.setClickingTogglesState (true);
+                b2.setRadioGroupId (7301);
+                b2.setComponentID (juce::String ("cabView") + juce::String (v));
+                b2.setTooltip (v == 0 ? "Filters and room after both slots" : v == 1 ? "Impulse slot A" : "Impulse slot B");
+                b2.onClick = [this, v] { showCabView (v); };
+                addAndMakeVisible (b2);
+                b2.setBounds (505 + v * 98, 393, 92, 39);
+            }
             useCab.setClickingTogglesState (true);
             useCab.setTooltip (tooltipFor (CabWithCapture));
             bindings.button (CabWithCapture, useCab);
             useCab.onStateChange = [this] { useCab.setButtonText (useCab.getToggleState() ? "EXTRA CAB ON" : "EXTRA CAB OFF"); };
             useCab.onStateChange();
             addChildComponent (useCab); // only shown when the capture already contains a cab
-            useCab.setBounds (655, 393, 135, 39);
+            useCab.setBounds (945, 393, 135, 39);
+            showCabView (0);
             break;
+        }
         case 4:
             for (int k = 0; k < 8; ++k)
             {
@@ -242,6 +281,44 @@ void Page::addKnobs (Bindings& b, std::initializer_list<int> params)
         knobs.push_back (std::move (knob));
         ++i;
     }
+}
+
+void Page::showCabView (int view)
+{
+    cabView = view;
+    viewButtons[view].setToggleState (true, juce::dontSendNotification);
+    for (auto* k : filterKnobs)
+        k->setVisible (view == 0);
+    for (int k = 0; k < 2; ++k)
+    {
+        auto& c = cabSlots[k];
+        const bool shown = view == k + 1;
+        for (auto* knob : c.knobs)
+            knob->setVisible (shown);
+        c.on.setVisible (shown);
+        c.phase.setVisible (shown);
+        c.load.setVisible (shown);
+        c.remove.setVisible (shown && processor.hasImpulse (k) && (k == 1 || processor.impulseName (0).isNotEmpty()));
+    }
+    sourceB.setVisible (view == 2);
+    lastNote = noteText();
+    repaint();
+}
+
+void Page::chooseImpulse (int slot)
+{
+    chooser = std::make_unique<juce::FileChooser> ("Load a cabinet impulse", juce::File(), "*.wav;*.aif;*.aiff;*.flac");
+    juce::Component::SafePointer<Page> self (this);
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                          [self, slot] (const juce::FileChooser& fc)
+                          {
+                              if (self == nullptr || fc.getResult() == juce::File())
+                                  return;
+                              juce::String error;
+                              if (! self->processor.loadImpulse (slot, fc.getResult(), error))
+                                  juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Strata", error);
+                              self->showCabView (slot + 1);
+                          });
 }
 
 void Page::showCaptureMenu()
@@ -327,12 +404,17 @@ juce::String Page::noteText() const
         }
         case 3:
         {
-            if ((int) bindings.value (Model) == amp::CaptureModel && processor.hasCapture()
+            if (cabView == 0 && (int) bindings.value (Model) == amp::CaptureModel && processor.hasCapture()
                 && processor.captureInfo().cabIncluded)
-                return bindings.value (CabWithCapture) > 0.5f ? "Cab in capture   /   This one is added"
-                                                               : "Cab in capture   /   This one is off";
-            const auto name = processor.impulseName();
-            return processor.impulse().length > 0 && name.isNotEmpty() ? name : "WAV   /   Mono or stereo   /   16, 24 or 32 bit";
+                return "Cab in capture"; // the EXTRA CAB toggle next to it says whether this one is added
+            if (cabView == 0)
+                return "After both slots";
+            const int k = cabView - 1;
+            const int source = (int) bindings.value (k == 0 ? Cabinet : CabBModel);
+            if (source != cab::UserImpulse)
+                return k == 0 ? "Speaker model on the left" : "Factory curve";
+            const auto name = processor.impulseName (k);
+            return name.isNotEmpty() ? name : "No impulse   /   LOAD IR";
         }
         case 4: return "Octave bands     /     +/- 12 dB";
         case 5: return "Reverb time";
@@ -373,6 +455,13 @@ void Page::refresh()
         {
             useCab.setVisible (show);
             repaint();
+        }
+        for (int k = 0; k < 2; ++k)
+        {
+            const bool removable = cabView == k + 1 && processor.hasImpulse (k)
+                                   && (k == 1 || processor.impulseName (0).isNotEmpty());
+            if (removable != cabSlots[k].remove.isVisible())
+                cabSlots[k].remove.setVisible (removable);
         }
     }
     const auto note = noteText();
@@ -463,12 +552,12 @@ void Page::paintOverChildren (juce::Graphics& g)
     const Note notes[] = { { 0, 0, 0, juce::Justification::centred },
                            { 505, 572, theme::noteLargeSize, juce::Justification::centred },
                            { 655, 420, theme::noteSize, juce::Justification::centredLeft },
-                           { 655, 420, theme::noteSize, juce::Justification::centredLeft },
+                           { 811, 266, theme::noteSize, juce::Justification::centredLeft },
                            { 505, 572, theme::noteSize, juce::Justification::centred },
                            { 936, 146, theme::noteSize, juce::Justification::centred } };
     auto n = notes[index];
-    if (index == 3 && useCab.isVisible()) // the cab toggle takes the start of the row
-        n = { 805, 273, theme::noteSize, juce::Justification::centredLeft };
+    if (index == 3 && useCab.isVisible()) // the cab toggle takes the end of the row
+        n = { 811, 126, theme::noteSize, juce::Justification::centredLeft };
     if (n.w > 0)
     {
         g.setColour (theme::dim.withMultipliedAlpha (dimmedAlpha));

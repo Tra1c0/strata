@@ -40,9 +40,19 @@ public:
 
     juce::AudioProcessorValueTreeState& parameters() { return state; }
 
-    // Loads a WAV impulse for the "User IR" cabinet. Message thread only.
-    bool loadImpulse (const juce::File& file, juce::String& error);
-    juce::String impulseName() const;
+    // ---- Cabinet impulses. Message thread unless noted.
+
+    // Loads an impulse file (WAV, AIFF or FLAC, any rate, mono or stereo; the first second is used)
+    // into slot 0 (A) or 1 (B), selects "User IR" there and switches slot B on.
+    bool loadImpulse (int slot, const juce::File& file, juce::String& error);
+    bool loadImpulse (const juce::File& file, juce::String& error) { return loadImpulse (0, file, error); }
+    // The same from samples already read (mono, any rate). Any thread.
+    bool loadImpulseSamples (int slot, const std::vector<float>& mono, double fileRate, const juce::String& name,
+                             juce::String& error, bool select = true);
+    void unloadImpulse (int slot);
+    bool hasImpulse (int slot) const;
+    juce::String impulseName (int slot = 0) const;
+    // The prototype's impulse (projects of version 1, played by slot A when it has no other impulse).
     const strata::Impulse& impulse() const { return impulses.current(); }
 
     // ---- Amp captures (.nam). Message thread unless noted.
@@ -103,6 +113,8 @@ public:
 private:
     strata::Values currentValues() const;
     void rebuildCapture();
+    void rebuildImpulses();
+    bool buildImpulse (int slot); // posts the stored impulse of `slot` for the engine rate
     void reportLatency (int samples);
     bool restoreState (const void* data, int sizeInBytes);
 
@@ -120,6 +132,14 @@ private:
     std::array<juce::MemoryBlock, 2> slots;
     int slotIndex = 0;
     std::atomic<double> rate { 48000.0 };
+
+    struct StoredImpulse
+    {
+        std::vector<float> samples; // mono, as read from the file (at most one second plus a margin)
+        double rate = 0;
+        juce::String name;
+    };
+    std::array<StoredImpulse, 2> userImpulses; // guarded by impulseWriteLock
 
     juce::CriticalSection captureLock; // guards the fields below and serialises posts to the engine
     juce::String captureJson, captureFile;

@@ -43,6 +43,12 @@ inline const char* tooltipFor (int param)
         case CabLevel: return "Cabinet output level.";
         case CabMix: return "Mix between amp without and with cabinet.";
         case CabWithCapture: return "Run this cabinet even when the loaded capture already contains one.";
+        case CabAOn: case CabBOn: return "Impulse slot on or off. Both slots are added together.";
+        case CabALevel: case CabBLevel: return "Level of this impulse slot.";
+        case CabAPan: case CabBPan: return "Balance of this impulse slot between left and right.";
+        case CabADelay: case CabBDelay: return "Delays this slot, like moving its microphone back. Small values change the tone when both slots play.";
+        case CabAPhase: case CabBPhase: return "Inverts this slot. Use it when two microphones cancel each other.";
+        case CabBModel: return "Second cabinet, or your own impulse (User IR).";
         case Chorus: return "Chorus amount. 0 % = off.";
         case Rate: return "Chorus speed.";
         case Delay: return "Delay amount. 0 % = off.";

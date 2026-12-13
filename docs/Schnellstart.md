@@ -1,9 +1,9 @@
-# Strata – Schnellstart (Stand Phase 2, Teil A)
+# Strata – Schnellstart (Stand Phase 2)
 
 Strata ist ein Gitarren-Rig mit der festen Kette **FX 1 → FX 2 → AMP → CAB → EQ → FX 3**.
 Dieser Stand baut den Klang des Prototyps 0.2 auf einer neuen Grundlage (JUCE 9) nach. Der neue
-Seit Phase 1 gibt es den DI-Enhancer, seit Phase 2 spielt der Amp-Slot NAM-Captures. Zwei IR-Slots und
-lange IRs in der Cab-Sektion folgen in Phase 2, Teil B.
+Seit Phase 1 gibt es den DI-Enhancer, seit Phase 2 spielt der Amp-Slot NAM-Captures und die Cab-Sektion
+hat zwei IR-Slots für lange IRs.
 
 ## Installieren
 
@@ -51,6 +51,19 @@ lange IRs in der Cab-Sektion folgen in Phase 2, Teil B.
 - Das Capture wird im Projekt gespeichert. Das Projekt klingt auch dann gleich, wenn die Datei fehlt.
 - Captures von TONE3000 und anderen Seiten lädst du selbst; Strata liefert keine fremden Captures mit.
   Bei anderer Abtastrate als der des Captures rechnet Strata um und meldet die Latenz an die DAW.
+
+## Eigene IRs und zwei Slots (ab Phase 2)
+
+- Die CAB-Seite hat unten drei Ansichten: **FILTERS** (Low Cut, High Cut, Mic Edge, Room, Pegel, Mix –
+  wirken nach beiden Slots), **SLOT A** und **SLOT B**.
+- Pro Slot: Pegel, Pan, Verzögerung (0–1 ms, wie ein weiter entferntes Mikrofon), Phase umkehren, an/aus.
+  Slot A nimmt das Lautsprechermodell links, Slot B hat ein eigenes Auswahlfeld. Ab Werk spielt nur Slot A.
+- **LOAD IR** lädt eine eigene IR in den gerade gezeigten Slot: WAV, AIFF oder FLAC, mono oder stereo,
+  jede Abtastrate. Strata rechnet auf die Projektrate um und nutzt die erste Sekunde. Die Faltung hat
+  keine Latenz. **REMOVE IR** entfernt sie wieder.
+- Beide IRs werden im Projekt gespeichert.
+- Zwei Mikrofone an derselben Box: A und B mit je einer IR, bei B die Verzögerung oder Phase anpassen,
+  bis der Klang voll statt hohl wird.
 
 ## Grenzen dieses Stands
 

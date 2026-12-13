@@ -37,6 +37,8 @@ private:
     void paintEqCurve (juce::Graphics&);
     juce::String noteText() const;
     void showCaptureMenu();
+    void showCabView (int view);     // 0 = filters, 1 = slot A, 2 = slot B
+    void chooseImpulse (int slot);
 
     int index;
     StrataProcessor& processor;
@@ -49,6 +51,17 @@ private:
     std::unique_ptr<MixSlider> mixSlider;
     FaceButton solo { "DI SOLO" }, gate { "GATE ON" }, boost { "BOOST ON" }, loadIr { "LOAD IR" }, flatten { "FLATTEN EQ" },
                useCab { "USE CAB" }, captureMenu { "LOAD CAPTURE" };
+    // Cab page: the right-hand grid shows the filters or one impulse slot.
+    struct CabSlotControls
+    {
+        std::vector<Knob*> knobs;
+        FaceButton on { "SLOT ON" }, phase { "PHASE NORMAL" }, load { "LOAD IR" }, remove { "REMOVE IR" };
+    };
+    CabSlotControls cabSlots[2];
+    std::vector<Knob*> filterKnobs;
+    FaceButton viewButtons[3] { FaceButton ("FILTERS"), FaceButton ("SLOT A"), FaceButton ("SLOT B") };
+    juce::ComboBox sourceB;
+    int cabView = 0;
     std::unique_ptr<juce::FileChooser> chooser;
     juce::String lastNote;
     float dimmedAlpha = 1.0f;
