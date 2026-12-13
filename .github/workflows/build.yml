@@ -1,0 +1,41 @@
+name: build
+
+on:
+  push:
+    branches: [ main, "phase-*" ]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake --preset default
+
+      - name: Build
+        run: cmake --build --preset release --parallel
+
+      - name: Test
+        run: ctest --preset release
+
+      - name: pluginval (strictness 5)
+        shell: pwsh
+        run: |
+          Invoke-WebRequest -Uri https://github.com/Tracktion/pluginval/releases/download/v1.0.4/pluginval_Windows.zip -OutFile pluginval.zip
+          Expand-Archive pluginval.zip -DestinationPath pluginval
+          $p = Start-Process -FilePath pluginval\pluginval.exe -ArgumentList '--strictness-level','5','--validate-in-process','--validate','"build\Strata_artefacts\Release\VST3\Strata.vst3"' -NoNewWindow -PassThru -Wait
+          exit $p.ExitCode
+
+      - name: Upload plugin and app
+        uses: actions/upload-artifact@v4
+        with:
+          name: Strata-windows-x64
+          path: |
+            build/Strata_artefacts/Release/VST3/Strata.vst3
+            build/Strata_artefacts/Release/Standalone/Strata.exe

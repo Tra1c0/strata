@@ -149,28 +149,42 @@
 - [ ] **Step 5:** CTest `render_phrase`: Phrase als WAV (im Test erzeugt) rendern, Exitcode 0, Ausgabedatei 320000 Frames.
 - [ ] **Step 6:** Commit `feat(tools): Offline-Renderer strata-render`.
 
-### Task 7: Oberflächen-Gerüst nach Petrucci-X-Aufbau
+### Task 7: Oberfläche nach Prototyp-Vorbild in JUCE
 
-Vorher ui-consistency:finding-patterns und ui-consistency:planning ausführen (es gibt noch keine Muster; Ergebnis als `docs/ui-conventions.md`), danach implementing und verifying; vor „fertig“ Impeccable-Kritik und Politur.
+Muster-Suche (ui-consistency:finding-patterns, 13.12.2026): Das neue Projekt hat noch keine Oberfläche und kein Theme.
+Referenz ist die Oberfläche des Prototyps 0.2 (`privat/prototyp-0.2/Strata/src/editor.cpp`, Screenshots `Pruefung/Ansichten/1–6.png`).
+Entscheidung: deren Aufbau und Optik werden 1:1 nach JUCE übertragen; aus dem Petrucci-Aufbau kommt in Phase 0 nur der
+Rechtsklick-Bypass auf den Reitern dazu. Gate, Transpose und Doubler wandern erst mit ihren neuen Modulen (Phase 3/4) in die
+globale Leiste. Danach ui-consistency:planning, implementing, verifying; vor „fertig“ Impeccable-Kritik und Politur.
+
+Checkliste – Strata-Editor (6 Seiten) gegen „Rig-Seite“ (Kopf, Reiter, Bühne links, Bedienfeld rechts, Fußleiste) – von
+Prototyp 0.2, 1 Familie ohne weitere Mitglieder (neues Projekt), gelesen 2026-12-13:
+
+- [ ] Seitenhalter – ein Inhalt im Raster 1120 × 686, per Transform skaliert (0.75–2.0; S/M/L = 0.85/1.0/1.3), Seitenverhältnis fest – Referenz (Ebene 3)
+- [ ] Kopfleiste 76 px – Logo; Preset-Leiste mit Pfeilen, Nummer, Name, Änderungs-Stern und Aufklappliste; Laden/Speichern (`.strata`); TUNER; AUDIO SET nur im Standalone (öffnet den JUCE-Audiodialog; im VST3 die Kennung „V S T 3“); BYPASS mit Power-Symbol, aktiv in Ember – Referenz
+- [ ] Reiterzeile 68 px – 6 gleich breite Reiter mit Symbol und Namen, aktiv: warmer Verlauf und 3 px Ember-Unterstrich; Sektion aus: Symbol durchgestrichen, Name gedimmt; Pfeil zwischen Reitern; Rechtsklick schaltet die Sektion – Referenz, Rechtsklick aus der Spec (Petrucci-Aufbau)
+- [ ] Bühne links 463 px – Titel 32 px fett, Power-Taste 43 × 40 daneben (an: Ember auf dunklem Rot), Feldlinien-Hintergrund, Blender-Bild 435 × 276, Auswahlfeld 331 × 47 mit Kategorie darüber (FX1–CAB); EQ: Kurve + FLATTEN EQ; FX3: Beschriftung – Referenz
+- [ ] Bedienfeld rechts – 3 × 2 Drehregler-Raster (Abstand 202 / 169 px; Name 15 px fett, Wert 13 px gedimmt), Trennlinie bei y 514, untere Zeile je Seite: DI MIX-Schieber + DI SOLO; GATE/BOOST-Tasten; Modellbeschreibung; LOAD IR + IR-Name; DECAY-Schieber – Referenz
+- [ ] EQ-Seite – 8 senkrechte Fader im Abstand 73 px mit Skala, Bandname oben, Wert unten – Referenz
+- [ ] Fußleiste 79 px – INPUT kleiner Regler, Wert, Pegelbalken links; A / B / COPY A > B in der Mitte, bei TUNER stattdessen Note, Hz, Cent; OUTPUT gespiegelt rechts – Referenz
+- [ ] Bedienung – Regler senkrecht ziehen, Shift fein, Mausrad, Doppelklick = Standardwert, Hover färbt Ember; jede Änderung als Host-Geste über APVTS-Attachments; nur Standalone: DEMO-Schalter neben AUDIO SET – Referenz-Verhalten (Prototyp-Schnellstart, Teil 03); Demo aus der Spec
+- [ ] Farben, Schrift, Maße nur über `Source/ui/Theme.h` (neu, einziger Ort, Werte aus `editor.cpp`) – Vorschlag, da kein Theme
+- [ ] nicht übernommen: GDI+-Zeichenroutinen, Trefferliste, eigene Fenster-/Tastaturbehandlung (JUCE-Komponenten, LookAndFeel und Attachments statt dessen)
 
 **Files:**
-- Modify: `Source/plugin/PluginEditor.h/.cpp`
-- Create: `Source/ui/Theme.h`, `Source/ui/StrataLookAndFeel.h/.cpp`, `Source/ui/TopBar.h/.cpp`, `Source/ui/SectionBar.h/.cpp`, `Source/ui/SectionPage.h/.cpp`, `Source/ui/BottomBar.h/.cpp`, `Source/ui/Meter.h/.cpp`
+- Modify: `Source/plugin/PluginEditor.h/.cpp`, `Source/plugin/PluginProcessor.h/.cpp` (A/B-Speicher)
+- Create: `Source/ui/Theme.h`, `Source/ui/StrataLookAndFeel.h/.cpp`, `Source/ui/Header.h/.cpp`, `Source/ui/SectionTabs.h/.cpp`, `Source/ui/Pages.h/.cpp`, `Source/ui/Footer.h/.cpp`
 - Test: `tests/EditorTests.cpp`
 
 **Interfaces:**
-- Consumes: `StrataProcessor` (Task 5), `Section`, `sectionOf`, `sectionSwitch`, `format`, `option`.
+- Consumes: `StrataProcessor` (Task 5), `Section`, `sectionSwitch`, `format`, `option`, `programName`.
 - Produces: `class StrataEditor : public juce::AudioProcessorEditor { public: void showSection(strata::Section); strata::Section currentSection() const; int attachedParameterCount() const; };`
-- Festlegungen: Grundgröße 1120 × 686, Seitenverhältnis fest, Skalierung 0.75–2.0, Größen S/M/L = 0.85/1.0/1.3. Farben aus dem Prototyp: ink `#101215`, coal `#181b1f`, pale `#eeeae3`, dim `#a7abaf`, ember `#ff7943`, line `#35383c`. Schrift Segoe UI.
-  - TopBar: Logo, Preset-Name mit Pfeilen und Änderungs-Stern, Laden/Speichern (`.strata` = Zustand aus Task 5), INPUT, GATE (Schalter + THRESHOLD), OUTPUT, Pegelmeter In/Out, BYPASS.
-  - SectionBar: sechs Reiter „FX 1, FX 2, AMP, CAB, EQ, FX 3“ mit Power-Symbol (an `fx1_on` … `fx3_on` gebunden); Klick wählt Seite, Rechtsklick schaltet Bypass der Sektion.
-  - SectionPage: baut Bedienelemente aus allen Parametern mit `sectionOf == Seite` außer dem Sektionsschalter; Auswahl → ComboBox, Schalter → Toggle, sonst Drehregler mit Name und Wert (`format`). Kopfbilder: FX1 `pickup.png`, FX2 `drive.png`, AMP `amp.png`, CAB `speaker.png`, FX3 `post.png`. CAB zusätzlich „IR laden…“ mit IR-Name; FX1 zusätzlich „DI SOLO“.
-  - BottomBar: Tuner (Ein/Aus, Note, Hz, Cent, 15 Hz Aktualisierung aus `Tuner::frequency()` im Editor-Timer), nur Standalone: „Audio-Einstellungen“ (öffnet den JUCE-Standalone-Dialog) und „Demo-Loop“; Fenstergröße S/M/L.
+  Prozessor ergänzt: `void selectSlot(int slot); int activeSlot() const; void copyAToB();` (A/B als zwei Zustands-Schnappschüsse).
 
-- [ ] **Step 1:** Tests schreiben (`juce::ScopedJuceInitialiser_GUI`): Editor erzeugen; `attachedParameterCount() == 55`; `showSection(Section::Cab)` → `currentSection() == Section::Cab`; Rechtsklick-Simulation auf Reiter AMP setzt `amp_on` auf 0.
+- [ ] **Step 1:** Tests schreiben (`juce::ScopedJuceInitialiser_GUI`): Editor erzeugen; `attachedParameterCount() == 55`; `showSection(Section::Cab)` → `currentSection() == Section::Cab`; Rechtsklick auf Reiter AMP setzt `amp_on` auf 0; A/B: Wert in A ändern, B wählen, A wählen → Wert wieder da.
 - [ ] **Step 2:** Tests → FAIL. **Step 3:** Implementieren. **Step 4:** Tests → PASS.
-- [ ] **Step 5:** Standalone starten, alle sechs Seiten per Screenshot prüfen (Überlappungen, abgeschnittene Texte, Skalierung S/M/L). Impeccable-Kritik, Befunde beheben.
-- [ ] **Step 6:** Commit `feat(ui): Oberflächen-Gerüst mit Sektionen, globaler Leiste und Tuner`.
+- [ ] **Step 5:** Standalone starten, alle sechs Seiten per Screenshot gegen die Checkliste prüfen (Überlappungen, abgeschnittene Texte, Skalierung S/M/L). Impeccable-Kritik, Befunde beheben.
+- [ ] **Step 6:** Commit `feat(ui): Oberfläche nach Prototyp-Vorbild mit Sektionen, Presets, A/B und Tuner`.
 
 ### Task 8: CI, Doku und Phasenabschluss
 
