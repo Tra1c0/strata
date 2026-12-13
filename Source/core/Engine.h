@@ -1,0 +1,45 @@
+#pragma once
+
+#include "core/IrExchange.h"
+#include "core/Module.h"
+#include "core/Params.h"
+#include "core/Tuner.h"
+
+#include <array>
+#include <atomic>
+#include <memory>
+
+namespace strata
+{
+// The Strata signal chain: input trim → FX1 → FX2 → Amp → Cab → EQ → (DI solo) → FX3 → output.
+// Runs on the audio thread after prepare(); never allocates there.
+class Engine
+{
+public:
+    Engine (IrExchange& impulses, Tuner& tuner);
+
+    // Resets everything for a new sample rate (clamped to 32 ... 192 kHz). May allocate.
+    void prepare (float sampleRate);
+
+    // Processes n samples. inR / outR may be nullptr (mono). Input and output may share memory.
+    void process (const Values& target, const float* inL, const float* inR, float* outL, float* outR, int n);
+
+    float inputPeak() const { return inPeak.load (std::memory_order_relaxed); }
+    float outputPeak() const { return outPeak.load (std::memory_order_relaxed); }
+
+    Module& slot (Section section);
+
+private:
+    void configure (bool advance);
+
+    IrExchange& irs;
+    Tuner& tuner;
+    std::array<std::unique_ptr<Module>, 6> slots; // FX1, FX2, Amp, Cab, EQ, FX3
+
+    Values v {}, target {};
+    float sr = 48000, smooth = 0, dbIn = 1, dbOut = 1;
+    bool ready = false;
+    unsigned tick = 0;
+    std::atomic<float> inPeak { 0 }, outPeak { 0 };
+};
+} // namespace strata
