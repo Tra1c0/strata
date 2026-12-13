@@ -27,6 +27,7 @@ add_library(strata_core STATIC
     Source/fx1/StringRefresh.cpp
     Source/fx1/DiEnhancer.cpp
     Source/amp/Capture.cpp
+    Source/amp/AmpSlot.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/generated/FactoryProfiles.cpp")
 
 target_include_directories(strata_core PUBLIC Source)
@@ -128,6 +129,7 @@ add_executable(StrataTests
     tests/ProfileTests.cpp
     tests/Fx1Tests.cpp
     tests/CaptureTests.cpp
+    tests/AmpSlotTests.cpp
     tools/strata-render/Args.cpp)
 
 target_compile_definitions(StrataTests PRIVATE

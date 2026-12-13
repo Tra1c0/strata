@@ -30,7 +30,7 @@ inline const char* tooltipFor (int param)
         case PedalType: return "Pedal in front of the amp.";
         case Gate: return "Noise gate on or off.";
         case Boost: return "Pedal on or off.";
-        case Model: return "Amp voicing.";
+        case Model: return "Amp voicing, or the loaded capture.";
         case Gain: return "Preamp drive.";
         case Bass: case Mid: case Treble: return "Tone stack.";
         case Presence: return "Upper treble of the power stage.";
@@ -42,6 +42,7 @@ inline const char* tooltipFor (int param)
         case Room: return "Early reflections of the room.";
         case CabLevel: return "Cabinet output level.";
         case CabMix: return "Mix between amp without and with cabinet.";
+        case CabWithCapture: return "Run this cabinet even when the loaded capture already contains one.";
         case Chorus: return "Chorus amount. 0 % = off.";
         case Rate: return "Chorus speed.";
         case Delay: return "Delay amount. 0 % = off.";

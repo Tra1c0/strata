@@ -174,6 +174,11 @@ Page::Page (int i, StrataProcessor& p, Bindings& b)
             };
             addAndMakeVisible (loadIr);
             loadIr.setBounds (505, 393, 135, 39);
+            useCab.setClickingTogglesState (true);
+            useCab.setTooltip (tooltipFor (CabWithCapture));
+            bindings.button (CabWithCapture, useCab);
+            addAndMakeVisible (useCab);
+            useCab.setBounds (655, 393, 135, 39);
             break;
         case 4:
             for (int k = 0; k < 8; ++k)

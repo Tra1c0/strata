@@ -1,5 +1,6 @@
 #include "core/Engine.h"
 
+#include "amp/AmpSlot.h"
 #include "fx1/DiEnhancer.h"
 #include "legacy/LegacyModules.h"
 
@@ -35,7 +36,9 @@ Engine::Engine (IrExchange& impulses, Tuner& t)
 {
     slots[0] = std::make_unique<fx1::DiEnhancer>();
     slots[1] = std::make_unique<legacy::LegacyPedals>();
-    slots[2] = std::make_unique<legacy::LegacyAmp>();
+    auto ampSlot = std::make_unique<amp::AmpSlot>();
+    ampStage = ampSlot.get();
+    slots[2] = std::move (ampSlot);
     slots[3] = std::make_unique<legacy::LegacyCab> (irs);
     slots[4] = std::make_unique<legacy::LegacyEq>();
     slots[5] = std::make_unique<legacy::LegacyPost>();
@@ -135,7 +138,12 @@ void Engine::process (const Values& requested, const float* inL, const float* in
         std::copy (work[0], work[0] + len, di[0]);
         std::copy (work[1], work[1] + len, di[1]);
         for (size_t s = 1; s < 5; ++s)
+        {
+            // A capture that already contains a cabinet replaces the cab stage.
+            if (s == 3 && ampStage->cabIncluded (v) && v[CabWithCapture] < 0.5f)
+                continue;
             slots[s]->process (chunk, v);
+        }
         for (int c = 0; c < 2; ++c)
             for (int i = 0; i < len; ++i)
                 work[c][i] = mix (work[c][i], di[c][i], v[Solo]);

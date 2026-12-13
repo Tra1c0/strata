@@ -9,6 +9,8 @@
 #include <atomic>
 #include <memory>
 
+namespace strata::amp { class AmpSlot; }
+
 namespace strata
 {
 // The Strata signal chain: input trim → FX1 → FX2 → Amp → Cab → EQ → (DI solo) → FX3 → output.
@@ -29,12 +31,16 @@ public:
 
     Module& slot (Section section);
 
+    // The amp stage, for handing over captures.
+    amp::AmpSlot& amp() { return *ampStage; }
+
 private:
     void configure (bool advance);
 
     IrExchange& irs;
     Tuner& tuner;
     std::array<std::unique_ptr<Module>, 6> slots; // FX1, FX2, Amp, Cab, EQ, FX3
+    amp::AmpSlot* ampStage = nullptr;
 
     Values v {}, target {};
     float sr = 48000, smooth = 0, dbIn = 1, dbOut = 1;

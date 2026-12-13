@@ -9,10 +9,10 @@
 
 using namespace strata;
 
-TEST_CASE ("parameter table has 57 entries", "[params]")
+TEST_CASE ("parameter table has 58 entries", "[params]")
 {
-    REQUIRE (Count == 57);
-    REQUIRE (defs.size() == 57);
+    REQUIRE (Count == 58);
+    REQUIRE (defs.size() == 58);
     REQUIRE (std::string (defs[Input].id) == "input");
     REQUIRE (std::string (defs[Decay].id) == "reverb_decay");
     REQUIRE (std::string (defs[Band6].id) == "eq_2k5");

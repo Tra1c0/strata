@@ -46,7 +46,8 @@ private:
     std::vector<std::unique_ptr<Knob>> knobs;
     std::vector<std::unique_ptr<Fader>> faders;
     std::unique_ptr<MixSlider> mixSlider;
-    FaceButton solo { "DI SOLO" }, gate { "GATE ON" }, boost { "BOOST ON" }, loadIr { "LOAD IR" }, flatten { "FLATTEN EQ" };
+    FaceButton solo { "DI SOLO" }, gate { "GATE ON" }, boost { "BOOST ON" }, loadIr { "LOAD IR" }, flatten { "FLATTEN EQ" },
+               useCab { "USE CAB" };
     std::unique_ptr<juce::FileChooser> chooser;
     juce::String lastNote;
     float dimmedAlpha = 1.0f;

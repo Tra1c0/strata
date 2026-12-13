@@ -18,7 +18,7 @@ enum Param : int
     Source, Target, Match, Tight, Body, Pick, Comp, Refresh, Neural, Blend,
     Gate, Threshold, Release, Boost, Drive, Tone, Level, PedalType,
     Model, Gain, Bass, Mid, Treble, Presence, Master,
-    Cabinet, LowCut, HighCut, Focus, Room, CabLevel, CabMix,
+    Cabinet, LowCut, HighCut, Focus, Room, CabLevel, CabMix, CabWithCapture,
     Band1, Band2, Band3, Band4, Band5, Band6, Band7, Band8,
     Chorus, Rate, Delay, TimeMs, Feedback, Reverb, Decay,
     Count
@@ -70,7 +70,7 @@ inline constexpr std::array<Definition, Count> defs {{
     { "pedal_tone", "Tone", "%", 0, 100, 62 },
     { "pedal_level", "Level", "dB", -12, 15, 4 },
     { "pedal_type", "Pedal", "", 0, 2, 0, 2 },
-    { "amp_model", "Amp model", "", 0, 2, 0, 2 },
+    { "amp_model", "Amp model", "", 0, 3, 0, 3 },        // 3 = the loaded capture
     { "amp_gain", "Gain", "%", 0, 100, 53 },
     { "amp_bass", "Bass", "dB", -10, 10, -1 },
     { "amp_mid", "Mid", "dB", -10, 10, 1.5f },
@@ -84,6 +84,7 @@ inline constexpr std::array<Definition, Count> defs {{
     { "cab_room", "Room", "%", 0, 100, 6 },
     { "cab_level", "Cab level", "dB", -18, 12, 0 },
     { "cab_mix", "Cab mix", "%", 0, 100, 100 },
+    { "cab_with_capture", "Use cab anyway", "", 0, 1, 0, 1 }, // cab after a capture that has one
     { "eq_80", "80 Hz", "dB", -12, 12, 1 },
     { "eq_160", "160 Hz", "dB", -12, 12, 0 },
     { "eq_320", "320 Hz", "dB", -12, 12, -2.5f },

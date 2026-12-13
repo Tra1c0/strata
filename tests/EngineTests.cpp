@@ -99,6 +99,8 @@ TEST_CASE ("every parameter changes the sound", "[engine]")
     const auto base = responseBase();
     for (int i = 0; i < Count; ++i)
     {
+        if (i == CabWithCapture) // only acts with a capture that contains a cab: see AmpSlotTests
+            continue;
         auto a = base, b = base;
         if (i >= Source && i <= Blend)
             a[Solo] = b[Solo] = 1;

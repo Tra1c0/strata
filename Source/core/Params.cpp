@@ -11,7 +11,7 @@ namespace
 constexpr const char* choices[4][4] = {
     { nullptr, nullptr, nullptr, nullptr }, // pickups come from the profiles
     { "Vector OD", "Hard clip", "Clean boost", nullptr },
-    { "Obsidian HG", "Copper Lead", "Glass Clean", nullptr },
+    { "Obsidian HG", "Copper Lead", "Glass Clean", "Capture" },
     { "Grind  /  4x12", "Fire  /  4x12", "Lead  /  2x12", "User IR" },
 };
 } // namespace
@@ -74,7 +74,7 @@ Section sectionOf (int param)
     if (param <= Blend) return Section::FX1;
     if (param <= PedalType) return Section::FX2;
     if (param <= Master) return Section::Amp;
-    if (param <= CabMix) return Section::Cab;
+    if (param <= CabWithCapture) return Section::Cab;
     if (param <= Band8) return Section::EQ;
     return Section::FX3;
 }
