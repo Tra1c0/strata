@@ -12,3 +12,7 @@ CMakeUserPresets.json
 *.mp3
 *.flac
 !/tests/data/**
+
+# Python environment for tools/dimatch
+/.venv/
+__pycache__/
