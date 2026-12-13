@@ -54,7 +54,7 @@ target_include_directories(strata_nam SYSTEM PUBLIC
     "${json_SOURCE_DIR}/include"
     "${json_SOURCE_DIR}/include/nlohmann"
     "${audiodsptools_SOURCE_DIR}")
-target_compile_definitions(strata_nam PUBLIC NAM_ENABLE_A2_FAST)
+target_compile_definitions(strata_nam PUBLIC NAM_ENABLE_A2_FAST NAM_SAMPLE_FLOAT)
 target_compile_features(strata_nam PUBLIC cxx_std_20)
 if (MSVC)
     target_compile_definitions(strata_nam PUBLIC NOMINMAX WIN32_LEAN_AND_MEAN _USE_MATH_DEFINES)
