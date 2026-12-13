@@ -123,3 +123,50 @@ TEST_CASE ("render editor pages to images", "[.snapshot]")
     editor.showSection (Section::FX1);
     REQUIRE (png.writeImageToStream (editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f), small));
 }
+
+TEST_CASE ("amp page offers capture loading", "[editor][capture]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    StrataEditor editor (p);
+    editor.showSection (Section::Amp);
+    std::function<juce::Component* (juce::Component&)> find = [&] (juce::Component& c) -> juce::Component*
+    {
+        if (c.getComponentID() == "captureMenu")
+            return &c;
+        for (auto* child : c.getChildren())
+            if (auto* hit = find (*child))
+                return hit;
+        return nullptr;
+    };
+    auto* button = find (editor);
+    REQUIRE (button != nullptr);
+    REQUIRE (button->isVisible());
+    juce::String error;
+    REQUIRE (p.loadCapture (juce::File (juce::String (STRATA_NAM_EXAMPLES)).getChildFile ("lstm.nam"), error));
+    REQUIRE (p.captureName() == "Test LSTM");
+}
+
+// Writes page pictures for a visual check: StrataTests "[.snapshot]" (needs STRATA_SNAPSHOT_DIR).
+TEST_CASE ("page snapshots", "[.snapshot]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    const auto dir = juce::SystemStats::getEnvironmentVariable ("STRATA_SNAPSHOT_DIR", {});
+    REQUIRE (dir.isNotEmpty());
+    StrataProcessor p;
+    StrataEditor editor (p);
+    juce::String error;
+    auto text = juce::File (juce::String (STRATA_NAM_EXAMPLES)).getChildFile ("lstm.nam").loadFileAsString();
+    text = text.replace ("\"gear_type\": \"amp\"", "\"gear_type\": \"full-rig\"");
+    REQUIRE (p.loadCaptureText (text, "lstm.nam", error));
+    for (auto s : { Section::Amp, Section::Cab })
+    {
+        editor.showSection (s);
+        editor.refreshFromState();
+        const auto image = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
+        juce::FileOutputStream out (juce::File (dir).getChildFile (s == Section::Amp ? "amp.png" : "cab.png"));
+        out.setPosition (0);
+        out.truncate();
+        juce::PNGImageFormat().writeImageToStream (image, out);
+    }
+}

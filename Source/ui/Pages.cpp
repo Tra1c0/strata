@@ -151,6 +151,11 @@ Page::Page (int i, StrataProcessor& p, Bindings& b)
             break;
         case 2:
             addKnobs (bindings, { Gain, Bass, Mid, Treble, Presence, Master });
+            captureMenu.setComponentID ("captureMenu");
+            captureMenu.setTooltip ("Load a Neural Amp Modeler capture (.nam), choose its quality and input calibration");
+            captureMenu.onClick = [this] { showCaptureMenu(); };
+            addAndMakeVisible (captureMenu);
+            captureMenu.setBounds (505, 393, 135, 39);
             break;
         case 3:
             addKnobs (bindings, { LowCut, HighCut, Focus, Room, CabLevel, CabMix });
@@ -177,7 +182,9 @@ Page::Page (int i, StrataProcessor& p, Bindings& b)
             useCab.setClickingTogglesState (true);
             useCab.setTooltip (tooltipFor (CabWithCapture));
             bindings.button (CabWithCapture, useCab);
-            addAndMakeVisible (useCab);
+            useCab.onStateChange = [this] { useCab.setButtonText (useCab.getToggleState() ? "EXTRA CAB ON" : "EXTRA CAB OFF"); };
+            useCab.onStateChange();
+            addChildComponent (useCab); // only shown when the capture already contains a cab
             useCab.setBounds (655, 393, 135, 39);
             break;
         case 4:
@@ -237,6 +244,66 @@ void Page::addKnobs (Bindings& b, std::initializer_list<int> params)
     }
 }
 
+void Page::showCaptureMenu()
+{
+    enum { load = 1, unload, full, lite, calibrate, levelBase = 100 };
+    const auto info = processor.captureInfo();
+    const bool loaded = processor.hasCapture();
+    const bool isLite = processor.captureQuality() == amp::Quality::Lite;
+    const double dbu = processor.interfaceLevelDbu();
+
+    juce::PopupMenu levels;
+    for (int v = 0; v <= 24; v += 2)
+        levels.addItem (levelBase + v, juce::String (v) + " dBu", true, std::abs (dbu - v) < 0.01);
+
+    juce::PopupMenu menu;
+    menu.addItem (load, "Load capture...");
+    menu.addItem (unload, "Remove capture", loaded);
+    menu.addSeparator();
+    menu.addSectionHeader ("Quality (only some captures offer it)");
+    menu.addItem (full, "Full", loaded && info.slimmable, ! isLite);
+    menu.addItem (lite, "Lite   /   Less CPU", loaded && info.slimmable, isLite);
+    menu.addSeparator();
+    menu.addItem (calibrate, "Calibrate input to the capture", true, processor.calibrationEnabled());
+    menu.addSubMenu ("Interface level at 0 dBFS", levels);
+
+    juce::Component::SafePointer<Page> self (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&captureMenu).withMinimumWidth (260),
+                        [self] (int result)
+                        {
+                            if (self == nullptr || result <= 0)
+                                return;
+                            auto& p = self->processor;
+                            if (result == load)
+                            {
+                                self->chooser = std::make_unique<juce::FileChooser> ("Load a capture (NAM)", juce::File(), "*.nam");
+                                self->chooser->launchAsync (
+                                    juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
+                                    [self] (const juce::FileChooser& fc)
+                                    {
+                                        if (self == nullptr || fc.getResult() == juce::File())
+                                            return;
+                                        self->processor.loadCaptureAsync (fc.getResult(), [self] (const juce::String& error)
+                                        {
+                                            if (error.isNotEmpty())
+                                                juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Strata", error);
+                                            if (self != nullptr)
+                                                self->repaint();
+                                        });
+                                    });
+                            }
+                            else if (result == unload)
+                                p.unloadCapture();
+                            else if (result == full || result == lite)
+                                p.setCaptureQuality (result == lite ? amp::Quality::Lite : amp::Quality::Full);
+                            else if (result == calibrate)
+                                p.setCalibration (! p.calibrationEnabled(), p.interfaceLevelDbu());
+                            else if (result >= levelBase)
+                                p.setCalibration (p.calibrationEnabled(), result - levelBase);
+                            self->repaint();
+                        });
+}
+
 juce::String Page::noteText() const
 {
     switch (index)
@@ -245,12 +312,25 @@ juce::String Page::noteText() const
         case 2:
         {
             const int m = (int) bindings.value (Model);
+            if (m == amp::CaptureModel)
+            {
+                if (! processor.hasCapture())
+                    return "No capture loaded   /   CAPTURE to load a .nam file";
+                const auto info = processor.captureInfo();
+                // The name goes last: if it is long, only the name is cut.
+                return juce::String (info.cabIncluded ? "Amp + cab" : "Amp") + "   /   Tone after the amp   /   "
+                     + processor.captureName();
+            }
             return m == 0 ? "Three gain stages    /    Tight low end"
                  : m == 1 ? "Two gain stages    /    Warm mids"
                           : "Single gain stage    /    Clean headroom";
         }
         case 3:
         {
+            if ((int) bindings.value (Model) == amp::CaptureModel && processor.hasCapture()
+                && processor.captureInfo().cabIncluded)
+                return bindings.value (CabWithCapture) > 0.5f ? "Cab in capture   /   This one is added"
+                                                               : "Cab in capture   /   This one is off";
             const auto name = processor.impulseName();
             return processor.impulse().length > 0 && name.isNotEmpty() ? name : "WAV   /   Mono or stereo   /   16, 24 or 32 bit";
         }
@@ -284,6 +364,16 @@ void Page::refresh()
             if (child != &power && child != &backdrop)
                 child->setAlpha (alpha);
         repaint();
+    }
+    if (index == 3)
+    {
+        const bool show = (int) bindings.value (Model) == amp::CaptureModel && processor.hasCapture()
+                          && processor.captureInfo().cabIncluded;
+        if (show != useCab.isVisible())
+        {
+            useCab.setVisible (show);
+            repaint();
+        }
     }
     const auto note = noteText();
     if (note != lastNote)
@@ -372,11 +462,13 @@ void Page::paintOverChildren (juce::Graphics& g)
     struct Note { int x, w; float size; juce::Justification just; };
     const Note notes[] = { { 0, 0, 0, juce::Justification::centred },
                            { 505, 572, theme::noteLargeSize, juce::Justification::centred },
-                           { 509, 566, theme::noteLargeSize, juce::Justification::centred },
-                           { 658, 420, theme::noteSize, juce::Justification::centredLeft },
+                           { 655, 420, theme::noteSize, juce::Justification::centredLeft },
+                           { 655, 420, theme::noteSize, juce::Justification::centredLeft },
                            { 505, 572, theme::noteSize, juce::Justification::centred },
                            { 936, 146, theme::noteSize, juce::Justification::centred } };
-    const auto& n = notes[index];
+    auto n = notes[index];
+    if (index == 3 && useCab.isVisible()) // the cab toggle takes the start of the row
+        n = { 805, 273, theme::noteSize, juce::Justification::centredLeft };
     if (n.w > 0)
     {
         g.setColour (theme::dim.withMultipliedAlpha (dimmedAlpha));

@@ -130,6 +130,7 @@ add_executable(StrataTests
     tests/Fx1Tests.cpp
     tests/CaptureTests.cpp
     tests/AmpSlotTests.cpp
+    tests/MeasureTests.cpp
     tools/strata-render/Args.cpp)
 
 target_compile_definitions(StrataTests PRIVATE

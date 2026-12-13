@@ -36,6 +36,7 @@ private:
     void addKnobsAt (Bindings&, std::initializer_list<std::pair<int, juce::Point<int>>> placed);
     void paintEqCurve (juce::Graphics&);
     juce::String noteText() const;
+    void showCaptureMenu();
 
     int index;
     StrataProcessor& processor;
@@ -47,7 +48,7 @@ private:
     std::vector<std::unique_ptr<Fader>> faders;
     std::unique_ptr<MixSlider> mixSlider;
     FaceButton solo { "DI SOLO" }, gate { "GATE ON" }, boost { "BOOST ON" }, loadIr { "LOAD IR" }, flatten { "FLATTEN EQ" },
-               useCab { "USE CAB" };
+               useCab { "USE CAB" }, captureMenu { "LOAD CAPTURE" };
     std::unique_ptr<juce::FileChooser> chooser;
     juce::String lastNote;
     float dimmedAlpha = 1.0f;
