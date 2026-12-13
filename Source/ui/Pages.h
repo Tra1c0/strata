@@ -10,11 +10,12 @@ namespace strata
 class StageBackdrop final : public juce::Component
 {
 public:
-    explicit StageBackdrop (juce::Image art);
+    StageBackdrop (juce::Image art, juce::Rectangle<float> artBounds);
     void paint (juce::Graphics&) override;
 
 private:
     juce::Image art;
+    juce::Rectangle<float> artBounds;
 };
 
 // One section page: stage on the left (title, power switch, picture, selector),
@@ -32,6 +33,7 @@ public:
 
 private:
     void addKnobs (Bindings&, std::initializer_list<int> params);
+    void addKnobsAt (Bindings&, std::initializer_list<std::pair<int, juce::Point<int>>> placed);
     void paintEqCurve (juce::Graphics&);
     juce::String noteText() const;
 
@@ -40,7 +42,7 @@ private:
     Bindings& bindings;
     StageBackdrop backdrop;
     juce::ToggleButton power;
-    juce::ComboBox selector;
+    juce::ComboBox selector, targetSelector;
     std::vector<std::unique_ptr<Knob>> knobs;
     std::vector<std::unique_ptr<Fader>> faders;
     std::unique_ptr<MixSlider> mixSlider;
@@ -48,5 +50,6 @@ private:
     std::unique_ptr<juce::FileChooser> chooser;
     juce::String lastNote;
     float dimmedAlpha = 1.0f;
+    int lastTarget = -1;
 };
 } // namespace strata

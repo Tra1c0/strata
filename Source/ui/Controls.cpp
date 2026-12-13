@@ -108,8 +108,9 @@ MixSlider::MixSlider (Bindings& bindings, int p, juce::String text)
 
 void MixSlider::resized()
 {
-    // Caption 0 ... 86, track 86 ... 334, value 345 ... 422 (relative to x 508 on the canvas).
-    slider.setBounds (86, 0, 248, getHeight());
+    // Caption 0 ... 86, track 86 ... 334, value 345 ... 422 (relative to x 508 on the canvas);
+    // the slider is 8 px wider on each side so the thumb is not clipped at 0 % and 100 %.
+    slider.setBounds (78, 0, 264, getHeight());
 }
 
 void MixSlider::paint (juce::Graphics& g)

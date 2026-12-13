@@ -1,5 +1,6 @@
 #include "core/Params.h"
 #include "core/Presets.h"
+#include "fx1/Profile.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -8,10 +9,10 @@
 
 using namespace strata;
 
-TEST_CASE ("parameter table has the prototype's 55 entries", "[params]")
+TEST_CASE ("parameter table has 57 entries", "[params]")
 {
-    REQUIRE (Count == 55);
-    REQUIRE (defs.size() == 55);
+    REQUIRE (Count == 57);
+    REQUIRE (defs.size() == 57);
     REQUIRE (std::string (defs[Input].id) == "input");
     REQUIRE (std::string (defs[Decay].id) == "reverb_decay");
     REQUIRE (std::string (defs[Band6].id) == "eq_2k5");
@@ -49,9 +50,10 @@ TEST_CASE ("parameter ids are unique", "[params]")
 
 TEST_CASE ("values are formatted like the prototype", "[params]")
 {
-    REQUIRE (format (Resonance, 3450.0f) == "3.45 kHz");
+    REQUIRE (format (HighCut, 8600.0f) == "8.60 kHz");
     REQUIRE (format (Body, 1.2f) == "+1.2 dB");
-    REQUIRE (format (Pickup, 0.0f) == "Ceramic 8");
+    REQUIRE (format (Target, 0.0f) == "Modern Active C");
+    REQUIRE (format (Source, 0.0f) == "Passive ceramic (generic)");
     REQUIRE (format (Cabinet, 3.0f) == "User IR");
     REQUIRE (format (Gate, 1.0f) == "On");
     REQUIRE (format (Rate, 0.65f) == "0.65 Hz");
@@ -65,9 +67,15 @@ TEST_CASE ("factory presets match the prototype", "[params]")
     REQUIRE (std::string (programName (0)) == "Zero Offset");
     REQUIRE (preset (0) == defaults());
     REQUIRE (preset (1)[Tight] == 85.0f);
-    REQUIRE (preset (1)[Pickup] == 2.0f);
+    REQUIRE (preset (1)[Target] == 2.0f);
     REQUIRE (preset (6)[Solo] == 1.0f);
     REQUIRE (preset (5)[Decay] == 2.7f);
+}
+
+TEST_CASE ("pickup choices match the shipped profiles", "[params]")
+{
+    REQUIRE (defs[Source].steps + 1 == (int) factorySources().size());
+    REQUIRE (defs[Target].steps + 1 == (int) factoryTargets().size());
 }
 
 TEST_CASE ("parameters belong to sections", "[params]")

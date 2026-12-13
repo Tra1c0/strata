@@ -1,5 +1,7 @@
 #include "core/Params.h"
 
+#include "fx1/Profile.h"
+
 #include <cstdio>
 
 namespace strata
@@ -7,7 +9,7 @@ namespace strata
 namespace
 {
 constexpr const char* choices[4][4] = {
-    { "Ceramic 8", "Alnico V", "Active bridge", nullptr },
+    { nullptr, nullptr, nullptr, nullptr }, // pickups come from the profiles
     { "Vector OD", "Hard clip", "Clean boost", nullptr },
     { "Obsidian HG", "Copper Lead", "Glass Clean", nullptr },
     { "Grind  /  4x12", "Fire  /  4x12", "Lead  /  2x12", "User IR" },
@@ -24,7 +26,12 @@ Values defaults()
 
 const char* option (int param, int index)
 {
-    const int row = param == Pickup ? 0 : param == PedalType ? 1 : param == Model ? 2 : param == Cabinet ? 3 : -1;
+    if (param == Source || param == Target)
+    {
+        const auto& list = param == Source ? factorySources() : factoryTargets();
+        return (index >= 0 && index < (int) list.size()) ? list[(size_t) index].name.c_str() : "";
+    }
+    const int row = param == PedalType ? 1 : param == Model ? 2 : param == Cabinet ? 3 : -1;
     if (row >= 0)
         return (index >= 0 && index < 4 && choices[row][index] != nullptr) ? choices[row][index] : "";
     return index ? "On" : "Off";
@@ -43,7 +50,7 @@ std::string format (int param, float value)
         std::snprintf (text, sizeof text, "%.1f s", value);
     else if (d.min < 0)
         std::snprintf (text, sizeof text, "%+.1f dB", value);
-    else if (param == HighCut || param == Resonance)
+    else if (param == HighCut)
         std::snprintf (text, sizeof text, "%.2f kHz", value * 0.001f);
     else
         std::snprintf (text, sizeof text, "%.0f %s", value, d.unit);

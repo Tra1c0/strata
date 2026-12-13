@@ -1,5 +1,6 @@
 #include "core/Engine.h"
 
+#include "fx1/DiEnhancer.h"
 #include "legacy/LegacyModules.h"
 
 #include <xmmintrin.h>
@@ -32,7 +33,7 @@ void meter (std::atomic<float>& dst, float peak, float decay)
 Engine::Engine (IrExchange& impulses, Tuner& t)
     : irs (impulses), tuner (t)
 {
-    slots[0] = std::make_unique<legacy::LegacyDI>();
+    slots[0] = std::make_unique<fx1::DiEnhancer>();
     slots[1] = std::make_unique<legacy::LegacyPedals>();
     slots[2] = std::make_unique<legacy::LegacyAmp>();
     slots[3] = std::make_unique<legacy::LegacyCab> (irs);

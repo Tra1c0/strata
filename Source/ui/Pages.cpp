@@ -4,6 +4,8 @@
 #include "ui/Theme.h"
 #include "ui/Tooltips.h"
 
+#include "fx1/Profile.h"
+
 #include <BinaryData.h>
 
 namespace strata
@@ -17,8 +19,13 @@ constexpr int rowY = 413;       // centre of the bottom control row (558 on the 
 constexpr int dividerY = 369;   // line above the bottom row
 
 constexpr const char* titles[] = { "DI Enhancer", "Drive & Gate", "Amplifier", "Cabinet", "Graphic EQ", "Post FX" };
-constexpr const char* categories[] = { "PICKUP PROFILE", "DRIVE PEDAL", "AMP MODEL", "SPEAKER MODEL", "", "" };
-constexpr int selectors[] = { Pickup, PedalType, Model, Cabinet, -1, -1 };
+constexpr const char* categories[] = { "YOUR PICKUP", "DRIVE PEDAL", "AMP MODEL", "SPEAKER MODEL", "", "" };
+constexpr int selectors[] = { Source, PedalType, Model, Cabinet, -1, -1 };
+
+// FX1 stacks two selectors under a smaller picture; the other pages show one large picture.
+const juce::Rectangle<float> fullArt { 13, 76, 435, 276 };
+const juce::Rectangle<float> fx1Art { 88, 64, 287, 182 };
+constexpr int fx1SourceY = 274, fx1TargetY = 354;
 
 juce::Image artFor (int index)
 {
@@ -45,7 +52,8 @@ void setParam (Bindings& b, int param, float value)
 } // namespace
 
 // -------------------------------------------------------------------------- StageBackdrop
-StageBackdrop::StageBackdrop (juce::Image image) : art (std::move (image))
+StageBackdrop::StageBackdrop (juce::Image image, juce::Rectangle<float> bounds)
+    : art (std::move (image)), artBounds (bounds)
 {
     setInterceptsMouseClicks (false, false);
     setBufferedToImage (true);
@@ -73,13 +81,13 @@ void StageBackdrop::paint (juce::Graphics& g)
     if (art.isValid())
     {
         g.setOpacity (1.0f); // drawImage uses the current colour's opacity
-        g.drawImage (art, juce::Rectangle<float> (13, 76, 435, 276), juce::RectanglePlacement::centred);
+        g.drawImage (art, artBounds, juce::RectanglePlacement::centred);
     }
 }
 
 // ----------------------------------------------------------------------------------- Page
 Page::Page (int i, StrataProcessor& p, Bindings& b)
-    : index (i), processor (p), bindings (b), backdrop (artFor (i))
+    : index (i), processor (p), bindings (b), backdrop (artFor (i), i == 0 ? fx1Art : fullArt)
 {
     setSize (theme::width, pageHeight);
     addAndMakeVisible (backdrop);
@@ -101,13 +109,20 @@ Page::Page (int i, StrataProcessor& p, Bindings& b)
         selector.setTooltip (tooltipFor (param));
         bindings.combo (param, selector);
         addAndMakeVisible (selector);
-        selector.setBounds (66, 379, 331, 47);
+        selector.setBounds (66, index == 0 ? fx1SourceY : 379, 331, 47);
     }
 
     switch (index)
     {
         case 0:
-            addKnobs (bindings, { Tight, Body, Resonance, Attack, Comp, Neural });
+            for (int k = 0; k <= defs[Target].steps; ++k)
+                targetSelector.addItem (option (Target, k), k + 1);
+            targetSelector.setTitle ("TARGET PICKUP");
+            bindings.combo (Target, targetSelector);
+            addAndMakeVisible (targetSelector);
+            targetSelector.setBounds (66, fx1TargetY, 331, 47);
+            addKnobsAt (bindings, { { Match, { 576, 91 } }, { Tight, { 720, 91 } }, { Body, { 864, 91 } }, { Pick, { 1008, 91 } },
+                                    { Comp, { 648, 260 } }, { Refresh, { 792, 260 } }, { Neural, { 936, 260 } } });
             mixSlider = std::make_unique<MixSlider> (bindings, Blend, "DI MIX");
             solo.setClickingTogglesState (true);
             solo.setTooltip ("Hear the enhanced DI alone, before gate, pedal and amp");
@@ -192,6 +207,17 @@ Page::Page (int i, StrataProcessor& p, Bindings& b)
     lastNote = noteText();
 }
 
+void Page::addKnobsAt (Bindings& b, std::initializer_list<std::pair<int, juce::Point<int>>> placed)
+{
+    for (const auto& [param, centre] : placed)
+    {
+        auto knob = std::make_unique<Knob> (b, param);
+        knob->placeAt (centre);
+        addAndMakeVisible (*knob);
+        knobs.push_back (std::move (knob));
+    }
+}
+
 void Page::addKnobs (Bindings& b, std::initializer_list<int> params)
 {
     int i = 0;
@@ -230,6 +256,18 @@ juce::String Page::noteText() const
 
 void Page::refresh()
 {
+    if (index == 0)
+    {
+        // The target's description and whether it is still a draft follow the selection.
+        const int t = juce::jlimit (0, (int) factoryTargets().size() - 1, (int) bindings.value (Target));
+        if (t != lastTarget)
+        {
+            lastTarget = t;
+            const auto& profile = factoryTargets()[(size_t) t];
+            targetSelector.setTooltip (juce::String::fromUTF8 (profile.reference.c_str()));
+            repaint();
+        }
+    }
     // Controls of a switched-off section are dimmed (the power switch stays bright).
     const bool on = bindings.value (sectionSwitch ((Section) (index + 1))) > 0.5f;
     const float alpha = on ? 1.0f : 0.4f;
@@ -298,7 +336,19 @@ void Page::paintOverChildren (juce::Graphics& g)
     {
         g.setColour (theme::dim.withMultipliedAlpha (dimmedAlpha));
         g.setFont (theme::font (theme::categorySize, true));
-        g.drawText (categories[index], 42, 359 - 10, 379, 20, juce::Justification::centred);
+        const int labelY = index == 0 ? fx1SourceY - 20 : 359;
+        g.drawText (categories[index], 42, labelY - 10, 379, 20, juce::Justification::centred);
+        if (index == 0)
+        {
+            g.drawText ("TARGET PICKUP", 42, fx1TargetY - 30, 379, 20, juce::Justification::centred);
+            const int t = juce::jlimit (0, (int) factoryTargets().size() - 1, (int) bindings.value (Target));
+            if (factoryTargets()[(size_t) t].draft())
+            {
+                g.setFont (theme::font (theme::labelSize));
+                g.drawText ("Draft: from published data, not yet measured", 42, fx1TargetY + 58, 379, 18,
+                            juce::Justification::centred);
+            }
+        }
     }
     if (index == 4)
         paintEqCurve (g);

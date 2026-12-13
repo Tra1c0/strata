@@ -13,54 +13,6 @@ namespace
 constexpr float antiAliasQ[] = { .518f, .707f, 1.932f };
 } // namespace
 
-// ---------------------------------------------------------------------------------------- FX1
-void LegacyDI::prepare (float sampleRate)
-{
-    sr = sampleRate;
-    fl = 1 - std::exp (-1 / (.0013f * sr));
-    sl = 1 - std::exp (-1 / (.036f * sr));
-    for (auto& s : state)
-    {
-        s = State {};
-        s.edge.low (10700, sr);
-    }
-}
-
-void LegacyDI::configure (const Values& v)
-{
-    const int target = int (v[Pickup]);
-    for (auto& s : state)
-    {
-        s.lo.high (25 + .82f * v[Tight], sr, .65f);
-        s.body.set (target == 1 ? 340 : 235, .77f, v[Body] + (target == 1 ? 1.4f : -.6f), sr);
-        s.air.set (v[Resonance], target == 0 ? 1.43f : .82f, target == 0 ? 4.3f : target == 1 ? 2.7f : 5.1f, sr);
-    }
-}
-
-float LegacyDI::tick (State& s, float x, const Values& v) const
-{
-    float d = std::abs (x);
-    s.fast += (d - s.fast) * fl;
-    s.slow += (d - s.slow) * sl;
-    float trans = std::clamp ((s.fast - s.slow) / (.012f + s.slow), 0.f, 1.f);
-    float a = std::max (s.fast, s.slow * .85f);
-    float compress = 1 / (1 + v[Comp] * .042f * std::max (0.f, a - .064f));
-    float upGain = 1 + v[Comp] * .0065f;
-    float detail = s.neural.tick (x, sr / 48000);
-    float y = s.air.tick (s.body.tick (s.lo.tick (x + s.edge.tick (detail) * (.012f * v[Neural]))));
-    y *= compress * upGain * (1 + v[Attack] * .011f * trans);
-    if (v[Pickup] == 2)
-        y = std::tanh (y * 2.7f) * .41f;
-    return mix (x, y, v[Blend] * .01f * v[Enhance]);
-}
-
-void LegacyDI::process (Chunk& chunk, const Values& v)
-{
-    for (int c = 0; c < 2; ++c)
-        for (int i = 0; i < chunk.n; ++i)
-            chunk.ch[c][i] = tick (state[c], chunk.ch[c][i], v);
-}
-
 // ---------------------------------------------------------------------------------------- FX2
 void LegacyPedals::prepare (float sampleRate)
 {

@@ -6,6 +6,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <cstring>
+#include <map>
 
 using namespace strata;
 
@@ -99,12 +100,14 @@ TEST_CASE ("every parameter changes the sound", "[engine]")
     for (int i = 0; i < Count; ++i)
     {
         auto a = base, b = base;
-        if (i >= Tight && i <= Blend)
+        if (i >= Source && i <= Blend)
             a[Solo] = b[Solo] = 1;
         a[(size_t) i] = defs[(size_t) i].min;
         b[(size_t) i] = defs[(size_t) i].max;
         if (i == Cabinet)
             b[(size_t) i] = 2;
+        if (i == Refresh)   // refresh needs decaying notes: use a stronger setting on the plucked part
+            a[Pick] = b[Pick] = 0;
         INFO (defs[(size_t) i].id);
         REQUIRE (rmsDelta (renderStereo (a, input), renderStereo (b, input)) > 1.0e-6f);
     }
@@ -114,7 +117,7 @@ TEST_CASE ("every model of a selector sounds different", "[engine]")
 {
     const auto input = responseInput();
     const auto base = responseBase();
-    for (int p : { (int) Pickup, (int) PedalType, (int) Model, (int) Cabinet })
+    for (int p : { (int) Target, (int) PedalType, (int) Model, (int) Cabinet })
     {
         std::vector<float> modes[3];
         for (int m = 0; m < 3; ++m)
@@ -265,5 +268,80 @@ TEST_CASE ("long silence after loud input produces no subnormal output", "[engin
     {
         REQUIRE (std::fpclassify (y[j]) != FP_SUBNORMAL);
         REQUIRE (std::fpclassify (z[j]) != FP_SUBNORMAL);
+    }
+}
+
+TEST_CASE ("DI enhancer at zero mix or switched off is exactly neutral", "[engine][fx1]")
+{
+    auto x = loadPhrase();
+    x.resize (48000);
+    for (int mode = 0; mode < 2; ++mode)
+    {
+        Values v = preset (0);
+        v[Solo] = 1;
+        v[Output] = 0;
+        v[Neural] = 100;
+        v[Refresh] = 100;
+        if (mode == 0) v[Blend] = 0;
+        else v[Enhance] = 0;
+        TestRig rig;
+        rig.engine.prepare (48000);
+        std::vector<float> y (x.size()), z (x.size());
+        rig.engine.process (v, x.data(), nullptr, y.data(), z.data(), (int) x.size());
+        for (size_t j = 0; j < x.size(); ++j)
+            REQUIRE (std::abs (std::clamp (x[j], -0.85f, 0.85f) - std::clamp (y[j], -0.85f, 0.85f)) < 1.0e-6f);
+    }
+}
+
+TEST_CASE ("switching profiles while playing does not click", "[engine][fx1][review]")
+{
+    // Every 100 ms another target (and every 300 ms another source). Around each switch, the output's
+    // second difference (what a click is made of) must stay within what the old and the new profile
+    // produce on their own at that spot.
+    auto x = loadPhrase();
+    x.resize (3 * 48000);
+    constexpr size_t segment = 4800;
+    auto pair = [] (size_t k) { return std::pair<int, int> ((int) (k % 7), (int) ((k / 3) % 3)); };
+    auto render = [&] (bool switching, std::pair<int, int> fixed)
+    {
+        Values v = preset (0);
+        v[Solo] = 1;
+        v[Output] = 0;
+        TestRig rig;
+        rig.engine.prepare (48000);
+        std::vector<float> y (x.size()), z (x.size());
+        for (size_t j = 0; j < x.size(); j += 128)
+        {
+            const auto [t, s] = switching ? pair (j / segment) : fixed;
+            v[Target] = (float) t;
+            v[Source] = (float) s;
+            rig.engine.process (v, x.data() + j, nullptr, y.data() + j, z.data() + j, (int) std::min<size_t> (128, x.size() - j));
+        }
+        return y;
+    };
+    auto d2 = [] (const std::vector<float>& y, size_t j) { return std::abs (y[j + 1] - 2 * y[j] + y[j - 1]); };
+
+    const auto switched = render (true, {});
+    std::map<std::pair<int, int>, std::vector<float>> statics;
+    for (size_t k = 0; k * segment < x.size(); ++k)
+        if (! statics.count (pair (k)))
+            statics[pair (k)] = render (false, pair (k));
+
+    const size_t fade = (size_t) (0.02 * 48000);
+    for (size_t k = 1; k * segment < x.size(); ++k)
+    {
+        if (pair (k) == pair (k - 1))
+            continue;
+        const auto& before = statics[pair (k - 1)];
+        const auto& after = statics[pair (k)];
+        float worstSwitched = 0, worstStatic = 0;
+        for (size_t j = k * segment - 48; j < std::min (x.size() - 1, k * segment + fade + 48); ++j)
+        {
+            REQUIRE (std::isfinite (switched[j]));
+            worstSwitched = std::max (worstSwitched, d2 (switched, j));
+            worstStatic = std::max ({ worstStatic, d2 (before, j), d2 (after, j) });
+        }
+        INFO ("switch " << k << ": " << worstSwitched << " vs " << worstStatic);
+        REQUIRE (worstSwitched <= 2.0f * worstStatic + 1.0e-3f);
     }
 }

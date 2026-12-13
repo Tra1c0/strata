@@ -25,6 +25,7 @@ add_library(strata_core STATIC
     Source/fx1/MatchEq.cpp
     Source/fx1/Dynamics.cpp
     Source/fx1/StringRefresh.cpp
+    Source/fx1/DiEnhancer.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/generated/FactoryProfiles.cpp")
 
 target_include_directories(strata_core PUBLIC Source)

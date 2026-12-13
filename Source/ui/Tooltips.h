@@ -11,13 +11,15 @@ inline const char* tooltipFor (int param)
     {
         case Input: return "Input trim before the chain. Aim for peaks around -12 to -6 dBFS on hard palm mutes.";
         case Output: return "Output level after the chain.";
-        case Pickup: return "Pickup voicing the DI enhancer works towards.";
+        case Source: return "The pickup in your guitar. The enhancer removes its character before adding the target's.";
+        case Target: return "The pickup sound to aim for.";
+        case Match: return "How far to go from your pickup towards the target. 0 % = your pickup.";
         case Tight: return "Cuts low end before distortion. Higher = tighter palm mutes.";
         case Body: return "Lower mids of the DI signal.";
-        case Resonance: return "Moves the pickup's presence peak.";
-        case Attack: return "Brings out the pick attack.";
-        case Comp: return "Evens out level differences between notes.";
-        case Neural: return "Adds the learned treble detail. Lower it if pick noise or hiss gets too strong.";
+        case Pick: return "Pick attack above 1.5 kHz. 50 % = as the target profile suggests.";
+        case Comp: return "Evens out level differences between notes. 50 % = as the target profile suggests.";
+        case Refresh: return "Old strings lose their treble quickly. This holds the treble of each note up for longer.";
+        case Neural: return "Adds the prototype's learned treble detail (trained on synthetic data). Lower it if pick noise or hiss gets too strong.";
         case Blend: return "Mix between the original DI and the enhanced DI.";
         case Solo: return "Hear the enhanced DI alone, before gate, pedal and amp.";
         case Threshold: return "Gate opening level. Raise until the pauses are quiet.";

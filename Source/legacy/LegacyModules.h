@@ -9,27 +9,6 @@
 
 namespace strata::legacy
 {
-// FX1: pickup profile filters, envelope-driven attack and compression, 12-unit neural detail layer.
-class LegacyDI final : public Module
-{
-public:
-    void prepare (float sampleRate) override;
-    void configure (const Values& v) override;
-    void process (Chunk& chunk, const Values& v) override;
-
-private:
-    struct State
-    {
-        DILayer neural;
-        Biquad lo, body, air, edge;
-        float fast = 0, slow = 0;
-    };
-    float tick (State& s, float x, const Values& v) const;
-
-    State state[2];
-    float sr = 48000, fl = 0, sl = 0;
-};
-
 // FX2: hysteresis gate keyed from the input, plus one of three boost pedals (4x oversampled).
 class LegacyPedals final : public Module
 {

@@ -15,7 +15,7 @@ enum Param : int
 {
     Input, Output, Bypass, Solo,
     Enhance, Pedals, Head, Speaker, Equalizer, Post,
-    Pickup, Tight, Body, Resonance, Attack, Comp, Neural, Blend,
+    Source, Target, Match, Tight, Body, Pick, Comp, Refresh, Neural, Blend,
     Gate, Threshold, Release, Boost, Drive, Tone, Level, PedalType,
     Model, Gain, Bass, Mid, Treble, Presence, Master,
     Cabinet, LowCut, HighCut, Focus, Room, CabLevel, CabMix,
@@ -52,14 +52,16 @@ inline constexpr std::array<Definition, Count> defs {{
     { "cab_on", "Cab", "", 0, 1, 1, 1 },
     { "eq_on", "EQ", "", 0, 1, 1, 1 },
     { "fx3_on", "Post FX", "", 0, 1, 1, 1 },
-    { "di_pickup", "Pickup profile", "", 0, 2, 0, 2 },
-    { "di_tight", "Tightness", "%", 0, 100, 62 },
-    { "di_body", "Body", "dB", -6, 6, 1.2f },
-    { "di_resonance", "Resonance", "Hz", 1300, 5200, 3450 },
-    { "di_attack", "Attack", "%", 0, 100, 53 },
-    { "di_comp", "Compression", "%", 0, 100, 36 },
-    { "di_neural", "Neural layer", "%", 0, 100, 48 },
-    { "di_mix", "DI mix", "%", 0, 100, 75 },
+    { "di_source", "Your pickup", "", 0, 2, 0, 2 },      // steps = factory source profiles - 1
+    { "di_target", "Target pickup", "", 0, 6, 0, 6 },    // steps = factory target profiles - 1
+    { "di_match", "Match", "%", 0, 100, 100 },
+    { "di_tight", "Tightness", "%", 0, 100, 30 },
+    { "di_body", "Body", "dB", -6, 6, 0 },
+    { "di_pick", "Pick", "%", 0, 100, 50 },              // 50 % = the target profile's value
+    { "di_comp", "Compression", "%", 0, 100, 50 },       // 50 % = the target profile's value
+    { "di_refresh", "String refresh", "%", 0, 100, 0 },
+    { "di_neural", "Neural layer", "%", 0, 100, 0 },
+    { "di_mix", "DI mix", "%", 0, 100, 100 },
     { "gate_on", "Gate", "", 0, 1, 1, 1 },
     { "gate_threshold", "Threshold", "dB", -85, -20, -54 },
     { "gate_release", "Release", "ms", 5, 160, 29 },
