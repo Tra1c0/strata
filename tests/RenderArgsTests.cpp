@@ -19,13 +19,15 @@ std::optional<RenderArgs> parse (std::vector<const char*> argv, std::string& err
 TEST_CASE ("valid render arguments are parsed", "[render]")
 {
     std::string error;
-    auto a = parse ({ "in.wav", "out.wav", "--preset", "3", "--set", "amp_gain=70", "--block", "64", "--ir", "cab.wav" }, error);
+    auto a = parse ({ "in.wav", "out.wav", "--preset", "3", "--set", "amp_gain=70", "--block", "64", "--ir", "cab.wav",
+                     "--capture", "amp.nam" }, error);
     REQUIRE (a.has_value());
     REQUIRE (a->in == "in.wav");
     REQUIRE (a->out == "out.wav");
     REQUIRE (a->preset == 3);
     REQUIRE (a->block == 64);
     REQUIRE (a->ir == "cab.wav");
+    REQUIRE (a->capture == "amp.nam");
     REQUIRE (a->sets.size() == 1);
     REQUIRE (a->sets[0].first == Gain);
     REQUIRE (a->sets[0].second == 70.0f);

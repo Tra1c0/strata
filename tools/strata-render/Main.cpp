@@ -1,6 +1,7 @@
 // Offline renderer: runs a WAV file through the Strata engine, for tests, A/B and analysis.
 #include "Args.h"
 
+#include "amp/AmpSlot.h"
 #include "core/Engine.h"
 #include "core/Presets.h"
 #include "legacy/IrDecode.h"
@@ -54,6 +55,29 @@ int main (int argc, char* argv[])
     strata::Tuner tuner;
     strata::Engine engine (irs, tuner);
     engine.prepare ((float) reader->sampleRate);
+
+    // A capture replaces the amp: the model switches to "Capture" unless --set amp_model says otherwise.
+    if (! args->capture.empty())
+    {
+        const juce::File file (args->capture);
+        std::string message;
+        auto capture = file.existsAsFile()
+                           ? strata::amp::Capture::load (file.loadFileAsString().toStdString(), reader->sampleRate,
+                                                         strata::amp::Quality::Full, 0.0, message)
+                           : nullptr;
+        if (capture == nullptr)
+        {
+            std::cerr << "strata-render: unusable capture " << args->capture << (message.empty() ? "" : ": ")
+                      << message << "\n";
+            return 2;
+        }
+        bool modelSet = false;
+        for (auto [index, value] : args->sets)
+            modelSet = modelSet || index == strata::Model;
+        if (! modelSet)
+            values[(size_t) strata::Model] = (float) strata::amp::CaptureModel;
+        engine.amp().captures().post (std::move (capture));
+    }
     juce::AudioBuffer<float> output (2, frames);
     for (int pos = 0; pos < frames; pos += args->block)
     {

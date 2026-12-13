@@ -56,11 +56,11 @@ std::optional<RenderArgs> parseArgs (int argc, const char* const* argv, std::str
                 args.block = number;
             }
         }
-        else if (a == "--ir")
+        else if (a == "--ir" || a == "--capture")
         {
             auto value = next();
             if (! value) return std::nullopt;
-            args.ir = *value;
+            (a == "--ir" ? args.ir : args.capture) = *value;
         }
         else if (a == "--set")
         {

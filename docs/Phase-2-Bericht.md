@@ -39,6 +39,21 @@ echte High-Gain-Amps ebenso. Offen ist, ob der Unterschied in Anschlag, Dynamik 
 was diese Messung nicht erfasst. Das Beispiel-Capture ist kein bekannter Djent-Amp; mit Lewins Captures
 wiederholen.
 
+**Gegenprobe mit echtem DI** (doppelt eingespielte Rhythmusgitarre, 272 s, 44,1 kHz, Preset 1 „Drop F#  /  Precision“,
+Ziel-Pickup 1 gegen 6, Terzbänder 50 Hz–12,8 kHz, pegelbereinigt, nur Abschnitte mit Signal):
+
+| Kette | max | Mittel |
+|---|---|---|
+| Prototyp-Amp | 0,4 dB | 0,1 dB |
+| A1-Beispiel-Capture | 0,9 dB | 0,3 dB |
+| DI solo | 5,7 dB | 1,6 dB |
+| zum Vergleich: FX1 an gegen aus, Prototyp-Amp | 1,7 dB | 0,6 dB |
+| zum Vergleich: FX1 an gegen aus, A1-Capture | 1,0 dB | 0,5 dB |
+
+Befund: Echtes Spiel bestätigt das Demo-Riff. Hinter High-Gain bleibt vom Ziel-Pickup im Langzeitspektrum
+weniger als 1 dB übrig. Dieselben Renderings mit 16er-, 128er- und 4096er-Blöcken sind bitgleich; kein
+Ausgang clippt oder enthält NaN. Gerendert mit `strata-render --capture <datei.nam>` (neu in diesem Schritt).
+
 **Rechenzeit** (10 s Audio, eine CPU des Containers):
 
 | Capture | 16er-Häppchen | 128er-Blöcke | Mehraufwand | Last |
