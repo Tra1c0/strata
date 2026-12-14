@@ -16,3 +16,4 @@ CMakeUserPresets.json
 # Python environment for tools/dimatch
 /.venv/
 __pycache__/
+tools/installer/Output/

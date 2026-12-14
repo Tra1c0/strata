@@ -53,6 +53,30 @@ jobs:
           if (Test-Path "$t/Strata-0.2.vst3") { throw 'a build was mistaken for the prototype' }
           if (-not (Get-ChildItem "$env:LOCALAPPDATA/Strata/Backups" -Filter 'Strata-*.vst3')) { throw 'no backup made' }
 
+      - name: Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+          $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(Strata VERSION ([0-9.]+)').Matches[0].Groups[1].Value
+          & $iscc "/DAppVersion=$version" "/DBuildDir=$PWD\build\Strata_artefacts\Release" tools\installer\Strata.iss
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $setup = Get-ChildItem tools\installer\Output -Filter 'Strata-Setup-*.exe'
+          if (-not $setup) { throw 'no installer built' }
+          # Silent install into this runner, then check the plugin landed and uninstall.
+          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
+          if ($p.ExitCode) { throw "installer exit code $($p.ExitCode)" }
+          if (-not (Test-Path "$env:CommonProgramFiles\VST3\Strata.vst3\Contents")) { throw 'VST3 not installed' }
+          if (-not (Test-Path "$env:ProgramFiles\Strata\Strata.exe")) { throw 'app not installed' }
+          $u = Start-Process -FilePath "$env:ProgramFiles\Strata\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
+          if ($u.ExitCode) { throw "uninstaller exit code $($u.ExitCode)" }
+
+      - name: Upload installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: Strata-Setup
+          path: tools/installer/Output/Strata-Setup-*.exe
+
       - name: Upload plugin and app
         uses: actions/upload-artifact@v4
         with:

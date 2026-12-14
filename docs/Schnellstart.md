@@ -8,6 +8,12 @@ CHUG-Band im EQ und einen Doubler.
 
 ## Installieren
 
+- **Installer (ab Phase 4):** `Strata-Setup-<Version>.exe` aus dem CI-Artefakt „Strata-Setup“ starten.
+  Er installiert das VST3 nach `C:\Program Files\Common Files\VST3` und die App nach
+  `C:\Program Files\Strata` (beides abwählbar). Ein Prototyp 0.2 wird zu `Strata-0.2.vst3` umbenannt,
+  ein älterer Build landet in `%LOCALAPPDATA%\Strata\Backups`. Deinstallieren über die
+  Windows-Einstellungen. Der Installer ist nicht signiert: Windows SmartScreen fragt nach
+  („Weitere Informationen“ → „Trotzdem ausführen“).
 - **VST3 mit Skript:** im entpackten Download `Strata-installieren.cmd` doppelklicken und die
   Administratorfrage bestätigen (DAW vorher schließen). Ein vorhandener Prototyp 0.2 heißt danach
   `Strata-0.2.vst3` und bleibt zum Vergleich; ältere Builds landen in `%LOCALAPPDATA%\Strata\Backups`.
