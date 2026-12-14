@@ -1,6 +1,6 @@
 # Strata · Übergaben
 
-**Nächster Bauauftrag** [Strata Capture Lab](docs/capture-lab/Bauauftrag.md) · Beginne mit dem Dateiimport und dem [Lückenprotokoll](docs/capture-lab/Lueckenprotokoll.md). Der Auftrag ist geplant. Die Tap- und Host-Programme sind noch nicht Bestandteil von 0.4.3.
+**Capture Lab · Dateivorschau** [Übergabe und offene Punkte](docs/handoff/2026-12-14-capture-lab.md) · [Build und Anwendung](tools/capturelab/README.md) · [Bauauftrag](docs/capture-lab/Bauauftrag.md). AP1 ist teilweise umgesetzt. Die bestehenden Importwege zuerst mit festen Presets auf weiteren Riffs prüfen. Live-Tap und Host stehen aus.
 
 Aktueller Einstieg für Gen 2 ist [FX1 Touch](docs/handoff/2026-12-14-touch.md). Dort stehen Änderungen, Reproduktion, Messwerte und offene Punkte. Die lokale Preset-Erzeugung ist unabhängig vom Plugin-Build.
 

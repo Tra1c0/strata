@@ -1,0 +1,37 @@
+<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Strata · Capture Lab</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#f6f5f2;background:#101316;font:16px/1.5 system-ui,sans-serif}main{max-width:780px;margin:6vh auto;padding:16px}header,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}header{padding-bottom:23px;border-bottom:1px solid #3a434c;letter-spacing:4px}small{color:#8fddc8;font:600 13px monospace;letter-spacing:1px}i{color:#ffab65}h1{font-size:clamp(28px,5vw,41px);letter-spacing:-.04em;margin:28px 0 0}p{color:#bec6cf;margin:8px 0 20px}section{padding:20px;border:1px solid #39454c;background:#1a1f23;border-radius:14px;margin:20px 0}button{background:#242b33;border:1px solid #46535e;border-radius:8px;cursor:pointer;color:inherit;font:600 15px system-ui;padding:12px 18px}button:hover,button:focus-visible{outline:2px solid #ffab65;outline-offset:2px}button[aria-pressed=true]{color:#ffab65;background:#37281f;border-color:#ffab65}#play{background:#ffab65;color:#171719;min-width:118px}#choices{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}#choices button{font-size:22px;padding:20px 4px}input{width:100%;margin:24px 0;accent-color:#ffab65}.entry{padding:16px 0;border-bottom:1px solid #38424c}strong{color:#99e3ca}.note{font-size:14px}code{color:#fcba85}#time{font:15px monospace}select{font:inherit;border:1px solid #46535e;background:#242b33;color:#fff;padding:11px;border-radius:7px}h2{font-size:20px}
+</style>
+<main><header><b><i>///</i> STRATA</b><small>CAPTURE LAB · 01</small></header>
+<h1>Welches Rig passt am besten?</h1>
+<p id="info"></p>
+<section><div class="row"><button id="play">Start</button><span id="time">0,00 / 6 s</span><small id="level"></small></div>
+<input type="range" min="0" max="6" step=".001" value="0" aria-label="Position">
+<div id="choices"><button aria-pressed="true">Ziel</button><button>A</button><button>B</button><button>C</button></div>
+<p class="note">Mit 0, 1, 2 und 3 beim Hören wechseln. Alle Durchgänge sind in der Lautheit angeglichen.</p>
+<div class="row"><label>Am ähnlichsten　<select id="nearest"></select></label><label>Mein Favorit　<select id="favorite"></select></label><button id="reveal">Auflösen</button></div></section>
+<div id="results" hidden><h2>Vorschläge aus Strata</h2><div id="list"></div><p id="gap"></p><details><summary>Messwerte und Grenzen</summary><p id="diag"></p><p id="measure"></p><p class="note">Der Spitzenfaktor ist der Abstand zwischen Spitze und Effektivwert. Er zeigt nur einen Aspekt der Dynamik. Mit Zeitversatz wird ausschließlich die gemeinsame Strecke verglichen. Ein plausibles Timing garantiert keinen identischen Take.</p></details><p class="note">Kleinere Bandabstände bedeuten ähnlichere Klangfarbe. Bei einem plausiblen Paar zählt auch der Verlauf der Lautstärke. Die Vorschläge gelten für diese sechs Sekunden. Sie verraten weder die ursprünglichen Regler noch die Ursache einer Abweichung.</p><p>Die drei <code>.strata</code>-Dateien liegen neben dieser Seite. Über die Preset-Funktion in Strata ab 0.4.3 laden. Den Eingangspegel für Live separat prüfen.</p><button id="report">Befund mit Wahl speichern</button></div>
+</main><script>
+const m=__INFO__,pcm=new Int16Array(Uint8Array.from(atob('__PCM__'),c=>c.charCodeAt(0)).buffer),$=s=>document.querySelector(s),buttons=[...document.querySelectorAll('#choices button')],fmt=x=>x.toFixed(2).replace('.',',');
+for(const el of document.querySelectorAll('select'))for(const v of ['Offen','A','B','C','Keiner','Unsicher'])el.add(new Option(v,v));
+$('#info').textContent=(m.frozen?(m.same_windows?'Wiederholung · ':m.same_probe?'Gleiche DI, feste Presets · ':'Andere Probe, feste Presets · '):'')+m.mode+' · Ziel ab '+fmt(m.start_s)+' s · '+(m.demo?'Strata-Demo als DI':m.pair_plausible?'Timing plausibel':'Eigene DI als Probe')+'.';
+$('#level').textContent=fmt(m.listen_lufs)+' LUFS';
+let blind=null,ctx,sources=[],vol=[],at=0,start=0,pick=0,frame;
+function pos(){return sources.length?(at+Math.max(0,ctx.currentTime-start))%6:at}
+function tick(){let t=pos();$('input').value=t;$('#time').textContent=fmt(t)+' / 6 s';if(sources.length)frame=requestAnimationFrame(tick)}
+function stop(){at=pos();cancelAnimationFrame(frame);sources.forEach((s,i)=>{vol[i].gain.cancelScheduledValues(ctx.currentTime);vol[i].gain.setTargetAtTime(0,ctx.currentTime,.003);s.stop(ctx.currentTime+.02)});sources=[];vol=[];$('#play').textContent='Start'}
+function play(){start=ctx.currentTime+.04;buttons.forEach((b,i)=>{const a=ctx.createBuffer(1,288000,48000),v=a.getChannelData(0);for(let j=0;j<v.length;j++)v[j]=pcm[288000*i+j]/32768;let s=ctx.createBufferSource(),g=ctx.createGain();s.buffer=a;s.loop=true;g.gain.value=0;g.gain.setTargetAtTime(i===pick?1:0,start,.005);s.connect(g);g.connect(ctx.destination);s.onended=()=>{s.disconnect();g.disconnect()};s.start(start,at);sources.push(s);vol.push(g)});$('#play').textContent='Pause';tick()}
+$('#play').onclick=async()=>{if(sources.length)return stop();ctx??=new AudioContext();await ctx.resume();if(!sources.length)play()};
+$('input').oninput=e=>{let resume=sources.length;stop();at=+e.target.value%6;resume?play():tick()};
+buttons.forEach((b,i)=>b.onclick=()=>{pick=i;buttons.forEach((a,j)=>a.setAttribute('aria-pressed',j===i));vol.forEach((v,j)=>v.gain.setTargetAtTime(i===j?1:0,ctx.currentTime,.007))});
+document.onkeydown=e=>{if(!e.altKey&&!e.ctrlKey&&!e.metaKey&&/^[0-3]$/.test(e.key))buttons[+e.key].click()};
+$('#reveal').onclick=()=>{if(!blind){blind=[...document.querySelectorAll('select')].map(e=>{e.disabled=true;return e.value});$('#reveal').textContent='Ergebnis'}$('#results').hidden=false;$('#list').innerHTML=m.rank.map(r=>'<div class="entry row"><b>'+r.code+' · '+r.name+'</b><span>Touch '+r.params.di_touch+' %</span><strong>'+fmt(r.distance_db)+' dB Bandabstand</strong></div>').join('');$('#gap').textContent=m.note;
+$('#diag').textContent='Zielkanal '+m.reference_channel+' bei '+m.target_hz+' Hz · DI-Kanal '+m.di_channel+' · Trim '+fmt(m.trim_db)+' dB. '+(m.pair_plausible?'Versatz des Ziels '+fmt(m.offset_ms)+' ms. '+(m.polarity===-1?'Polarität invertiert. ':''):'Kein zeitlicher Vergleich. ')+'Nur eine Passage. Die untersuchten Bänder reichen von 125 Hz bis 8 kHz.';
+$('#measure').textContent='Spitzenfaktor Ziel '+fmt(m.target_stats.crest_db)+' dB. '+m.rank.map(r=>r.code+' '+fmt(r.stats.crest_db)+' dB'+(m.frozen?' (vorheriger Bandabstand '+fmt(r.prior_distance_db)+' dB)':'')).join(' · ');
+$('#results').scrollIntoView({behavior:'smooth'})};
+$('#report').onclick=()=>{
+ const label=v=>{const r=m.rank.find(k=>k.code===v);return r?v+' · '+r.name:v};
+ const text=['# Strata Capture Lab',m.note,'Am ähnlichsten gewählt — '+label(blind[0]),'Persönlicher Favorit — '+label(blind[1]),'Nächste Probe mit einem zweiten Riff durchführen. Ursachen noch offen.'].join('\n\n');
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/markdown'}));a.download='Befund.md';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)};
+</script></html>

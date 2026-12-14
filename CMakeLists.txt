@@ -8,6 +8,7 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 # Static runtime: the plugin and the app run without a separately installed VC++ redistributable.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
+option(STRATA_LAB_ONLY "Build the offline Capture Lab without the plugin or JUCE" OFF)
 include(cmake/Dependencies.cmake)
 include(cmake/FactoryProfiles.cmake)
 strata_embed_profiles("${CMAKE_CURRENT_BINARY_DIR}/generated/FactoryProfiles.cpp")
@@ -43,6 +44,11 @@ target_link_libraries(strata_core PRIVATE nlohmann_json::nlohmann_json PUBLIC "$
 target_compile_features(strata_core PUBLIC cxx_std_20)
 if (MSVC)
     target_compile_options(strata_core PRIVATE /W4 /permissive-)
+endif()
+
+if(STRATA_LAB_ONLY)
+    add_subdirectory(tools/capturelab)
+    return()
 endif()
 
 # ---------------------------------------------------------------------------

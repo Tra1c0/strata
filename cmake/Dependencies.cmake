@@ -43,7 +43,10 @@ FetchContent_Declare(fftconvolver
     GIT_TAG f2cdeb04c42141d2caec19ca4f137398b2a76b85
     SOURCE_SUBDIR do-not-build)
 
-FetchContent_MakeAvailable(juce Catch2 json nam eigen audiodsptools fftconvolver)
+if(NOT STRATA_LAB_ONLY)
+    FetchContent_MakeAvailable(juce Catch2)
+endif()
+FetchContent_MakeAvailable(json nam eigen audiodsptools fftconvolver)
 
 # NAM core as a static library. Its own CMakeLists builds command-line tools, so it is not used.
 file(GLOB STRATA_NAM_SOURCES "${nam_SOURCE_DIR}/NAM/*.cpp" "${nam_SOURCE_DIR}/NAM/*/*.cpp")
