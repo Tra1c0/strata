@@ -2,7 +2,7 @@
   "format": 1,
   "kind": "target",
   "id": "classic-active-81",
-  "name": "Classic Active 81",
+  "name": "Classic Active",
   "reference": "EMG 81. Published resonance values disagree (1.63 kHz / 2.25 kHz); 2.25 kHz used, rest estimated.",
   "status": "draft",
   "pickup": {

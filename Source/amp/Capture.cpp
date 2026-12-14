@@ -94,7 +94,10 @@ std::unique_ptr<Capture> Capture::load (const std::string& json, double hostRate
             if (meta.contains ("name") && meta["name"].is_string())
                 m.name = meta["name"].get<std::string>();
             if (meta.contains ("gear_type") && meta["gear_type"].is_string())
+            {
+                m.gearKnown = true;
                 m.cabIncluded = isCabIncluded (meta["gear_type"].get<std::string>());
+            }
         }
         if (c->model->NumInputChannels() != 1 || c->model->NumOutputChannels() != 1)
         {

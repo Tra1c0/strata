@@ -22,6 +22,18 @@ Footer::Footer (StrataProcessor& p, Bindings& bindings_)
 {
     addAndMakeVisible (input);
     addAndMakeVisible (output);
+
+    // Which interface input carries the guitar; a setting of the project, not of the sound.
+    inputChannel.addItem ("IN 1", 1);
+    inputChannel.addItem ("IN 2", 2);
+    inputChannel.setTitle ("Guitar input");
+    inputChannel.setComponentID ("inputChannel");
+    inputChannel.getProperties().set ("compact", true);
+    inputChannel.setTooltip ("Interface input with the guitar. It feeds both channels up to the cab.");
+    inputChannel.setSelectedId (p.inputChannel() + 1, juce::dontSendNotification);
+    inputChannel.onChange = [this] { processor.setInputChannel (inputChannel.getSelectedId() - 1); };
+    inputChannel.setBounds (150, 15, 64, 24);
+    addAndMakeVisible (inputChannel);
     input.placeAt ({ 56, 40 });
     output.placeAt ({ 1063, 40 });
 
@@ -128,6 +140,8 @@ void Footer::refresh()
         updateGroupVisibility();
     }
     updateCompareButtons();
+    if (inputChannel.getSelectedId() != processor.inputChannel() + 1)
+        inputChannel.setSelectedId (processor.inputChannel() + 1, juce::dontSendNotification);
     const float inTrim = bindings.value (Input), outTrim = bindings.value (Output);
     if (inTrim != lastInput || outTrim != lastOutput)
     {

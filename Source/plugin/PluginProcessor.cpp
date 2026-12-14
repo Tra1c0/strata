@@ -501,6 +501,11 @@ void StrataProcessor::commitCapture (PreparedCapture prepared, bool selectModel)
         captureFile = prepared.fileName;
         captureMeta = prepared.capture->info();
         quality = prepared.quality;
+        if (selectModel)
+        {
+            captureCabMode = 0; // a new file: trust what it says until the player overrides it
+            engine.amp().setCabOverride (0);
+        }
         if (std::abs (prepared.capture->hostRate() - engineRate()) > 0.5)
         {
             builtRate = 0; // the sample rate changed while it was being built
@@ -677,6 +682,30 @@ void StrataProcessor::setCalibration (bool enabled, double dbu)
     rebuildCapture();
 }
 
+void StrataProcessor::setCaptureCab (int mode)
+{
+    const juce::ScopedLock lock (captureLock);
+    captureCabMode = juce::jlimit (0, 2, mode);
+    engine.amp().setCabOverride (captureCabMode);
+}
+
+int StrataProcessor::captureCab() const
+{
+    const juce::ScopedLock lock (captureLock);
+    return captureCabMode;
+}
+
+bool StrataProcessor::captureHasCab() const
+{
+    const juce::ScopedLock lock (captureLock);
+    return captureCabMode == 0 ? captureMeta.cabIncluded : captureCabMode == 2;
+}
+
+void StrataProcessor::setInputChannel (int channel)
+{
+    engine.setInputChannel (channel);
+}
+
 bool StrataProcessor::calibrationEnabled() const
 {
     const juce::ScopedLock lock (captureLock);
@@ -764,6 +793,7 @@ void StrataProcessor::getStateInformation (juce::MemoryBlock& destData)
         capture.setProperty ("calibrate", calibrate, nullptr);
         capture.setProperty ("interfaceDbu", interfaceDbu, nullptr);
         capture.setProperty ("quality", quality == strata::amp::Quality::Lite ? "lite" : "full", nullptr);
+        capture.setProperty ("cab", captureCabMode, nullptr);
         if (captureJson.isNotEmpty())
         {
             capture.setProperty ("file", captureFile, nullptr);
@@ -787,6 +817,7 @@ void StrataProcessor::getStateInformation (juce::MemoryBlock& destData)
     click.setProperty ("bpm", clickBpm.load(), nullptr);
     click.setProperty ("level", clickDb.load(), nullptr);
     root.appendChild (click, nullptr);
+    root.setProperty ("inputChannel", engine.inputChannel(), nullptr);
 
     if (auto xml = root.createXml())
         copyXmlToBinary (*xml, destData);
@@ -871,17 +902,17 @@ bool StrataProcessor::restoreState (const void* data, int sizeInBytes, bool proj
                 midiMap[(size_t) cc] = i;
     }
 
-    // Older projects have no third-octave entries. Explicit unity prevents
-    // carrying over the previous preset's fine adjustments on state restore.
-    for (int i = strata::FineFirst; i <= strata::FineLast; ++i)
+    // Older states lack the parameters added since (transpose, the third-octave bands, ...). replaceState
+    // would keep their current values, so the previous sound would leak in: give them their defaults.
+    for (int i = 0; i < strata::Count; ++i)
     {
         const juce::String id (strata::defs[(size_t) i].id);
         if (! params.getChildWithProperty ("id", id).isValid())
         {
-            juce::ValueTree flat ("PARAM");
-            flat.setProperty ("id", id, nullptr);
-            flat.setProperty ("value", 0.0f, nullptr);
-            params.appendChild (flat, nullptr);
+            juce::ValueTree missing ("PARAM");
+            missing.setProperty ("id", id, nullptr);
+            missing.setProperty ("value", strata::defs[(size_t) i].def, nullptr);
+            params.appendChild (missing, nullptr);
         }
     }
     state.replaceState (params);
@@ -894,6 +925,7 @@ bool StrataProcessor::restoreState (const void* data, int sizeInBytes, bool proj
         const float level = click.isValid() ? (float) click.getProperty ("level", -12.0) : -12.0f;
         setMetronomeTempo (std::isfinite (bpm) ? bpm : 120.0);
         setMetronomeLevel (std::isfinite (level) ? level : -12.0f);
+        engine.setInputChannel ((int) root.getProperty ("inputChannel", 0));
     }
     {
         const juce::ScopedLock lock (impulseWriteLock);
@@ -924,6 +956,8 @@ bool StrataProcessor::restoreState (const void* data, int sizeInBytes, bool proj
         interfaceDbu = std::isfinite (dbu) ? juce::jlimit (-20.0, 30.0, dbu) : 12.0;
         quality = capture.isValid() && capture.getProperty ("quality").toString() == "lite" ? strata::amp::Quality::Lite
                                                                                              : strata::amp::Quality::Full;
+        captureCabMode = capture.isValid() ? juce::jlimit (0, 2, (int) capture.getProperty ("cab", 0)) : 0;
+        engine.amp().setCabOverride (captureCabMode);
     }
     const auto json = capture.isValid() ? capture.getProperty ("json").toString() : juce::String();
     juce::String error;

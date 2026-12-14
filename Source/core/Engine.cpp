@@ -88,12 +88,15 @@ void Engine::process (const Values& requested, const float* inL, const float* in
     const unsigned oldCsr = _mm_getcsr();
     _mm_setcsr (oldCsr | 0x8040); // flush denormals to zero
 
+    // The guitar input: input 2 when selected and present, otherwise input 1.
+    const bool second = inR != nullptr && inputSelect.load (std::memory_order_relaxed) == 1;
+    const float* guitar = second ? inR : inL;
     if (tuner.enabled.load (std::memory_order_relaxed))
     {
         if (std::abs (tuner.rate.load() * (float) tuner.div - sr) > 1)
             tuner.prepare (sr);
         for (int i = 0; i < n; i++)
-            tuner.feed (sanitize (inL[i]));
+            tuner.feed (sanitize (guitar[i]));
     }
 
     for (int i = 0; i < Count; ++i)
@@ -159,11 +162,11 @@ void Engine::process (const Values& requested, const float* inL, const float* in
             shifter.setSemitones (semitones ((*plan.values[k])[Transpose]));
             for (int end = i + plan.len[k]; i < end; ++i)
             {
-                float a = sanitize (inL[pos + i]);
-                float b = inR ? sanitize (inR[pos + i]) : a;
+                // Bypass keeps the original stereo input; the chain gets the selected input on both sides.
+                raw[0][i] = sanitize (inL[pos + i]);
+                raw[1][i] = inR ? sanitize (inR[pos + i]) : raw[0][i];
+                float a = raw[second ? 1 : 0][i], b = a;
                 shifter.process (a, b);
-                raw[0][i] = a;
-                raw[1][i] = b;
                 const float peak = std::max (std::abs (a), std::abs (b)) * chunkIn[k];
                 peakIn = std::max (peakIn, peak);
                 detector[i] = peak;

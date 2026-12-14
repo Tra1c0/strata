@@ -40,6 +40,9 @@ public:
     // Audio thread: the capture now playing in capture mode contains a cabinet (false while the amp is off).
     bool cabIncluded (const Values& v) const;
 
+    // Any thread: what the capture contains, overriding its file. 0 = as the file says, 1 = amp only, 2 = full rig.
+    void setCabOverride (int mode) { cabOverride.store (mode, std::memory_order_relaxed); }
+
     // The capture now playing (audio thread), or nullptr.
     const Capture* playing() const { return current; }
 
@@ -57,6 +60,7 @@ private:
     Capture* old = nullptr;
     bool fading = false;
     std::atomic<unsigned> unloadRequests { 0 };
+    std::atomic<int> cabOverride { 0 };
     unsigned unloadsSeen = 0;
     int fadePos = 0, fadeLen = 960;
     float sr = 48000, gain = 1, master = 1;

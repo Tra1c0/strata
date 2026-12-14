@@ -1,6 +1,9 @@
 #pragma once
 
 #include "core/Module.h"
+#include <algorithm>
+#include <array>
+#include <cmath>
 #include <numbers>
 
 namespace strata::eq
@@ -26,6 +29,19 @@ struct Peak
                  (1.0 - alpha * a) * inv, (1.0 - alpha / a) * inv };
     }
 
+    // The same poles with a flat (0 dB) response. A band whose gain returns to 0 switches to this, so the
+    // part of its state that differs from a plain wire rings out at the pole rate instead of being cut off.
+    static Peak flat (double hz, double rate)
+    {
+        if (hz >= 0.5 * rate)
+            return {};
+        const auto w = 2.0 * std::numbers::pi * hz / rate;
+        const auto sn = std::sin (w);
+        const auto alpha = sn * std::sinh (std::log (2.0) / 6.0 * std::min (w / sn, 8.0));
+        const auto inv = 1.0 / (1.0 + alpha);
+        return { 1.0, -2.0 * std::cos (w) * inv, (1.0 - alpha) * inv, (1.0 - alpha) * inv };
+    }
+
     double magnitudeSquared (double cosine, double sine) const noexcept
     {
         // Multiply numerator and denominator by exp(j*w) for numerical stability.
@@ -45,6 +61,7 @@ class GraphicBank
         Peak p;
         double z1[2] {}, z2[2] {};
         float gain = 0;
+        bool ringing = false; // flat, but its state has not died away yet
     };
     std::array<Filter, thirdOctaves.size()> filters {};
     std::array<int, thirdOctaves.size()> active {};
@@ -62,21 +79,22 @@ public:
     void configure (const Values& v) noexcept
     {
         count = 0;
+        if (v[Equalizer] < .5f)
+        {
+            filters = {}; // the EQ switch is a hard switch, as for the broad bank
+            return;
+        }
         for (size_t i = 0; i < filters.size(); ++i)
         {
-            const float g = v[Equalizer] >= .5f && thirdOctaves[i] < rate * 0.5 ? v[FineFirst + i] : 0.0f;
+            const float g = thirdOctaves[i] < rate * 0.5 ? v[FineFirst + i] : 0.0f;
             auto& f = filters[i];
             if (g != f.gain)
             {
-                if (g == 0.0f)
-                    f = {};
-                else
-                {
-                    f.p = Peak::design (thirdOctaves[i], rate, g);
-                    f.gain = g;
-                }
+                f.ringing = g == 0.0f;
+                f.p = f.ringing ? Peak::flat (thirdOctaves[i], rate) : Peak::design (thirdOctaves[i], rate, g);
+                f.gain = g;
             }
-            if (g != 0.0f)
+            if (g != 0.0f || f.ringing)
                 active[(size_t) count++] = (int) i;
         }
     }
@@ -98,6 +116,16 @@ public:
                 }
                 chunk.ch[c][i] = (float) x;
             }
+        // A flat band whose remaining state is inaudible becomes a plain wire; configure() drops it.
+        for (int k = 0; k < count; ++k)
+        {
+            auto& f = filters[(size_t) active[(size_t) k]];
+            if (f.ringing && std::max ({ std::abs (f.z1[0]), std::abs (f.z2[0]), std::abs (f.z1[1]), std::abs (f.z2[1]) }) < 1.0e-10)
+                f = {};
+        }
     }
+
+    // Bands that are computed now (for tests).
+    int activeBands() const noexcept { return count; }
 };
 } // namespace strata::eq

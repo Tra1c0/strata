@@ -56,8 +56,18 @@ jobs:
       - name: Installer (Inno Setup)
         shell: pwsh
         run: |
-          $iscc = 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe'
-          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress; if ($LASTEXITCODE) { exit $LASTEXITCODE } }
+          # Inno Setup 6 or 7, whichever the runner has; install it only when neither is there.
+          function Find-Iscc {
+            Get-ChildItem 'C:\Program Files (x86)\Inno Setup *\ISCC.exe','C:\Program Files\Inno Setup *\ISCC.exe' -ErrorAction SilentlyContinue |
+              Sort-Object FullName -Descending | Select-Object -First 1 -ExpandProperty FullName
+          }
+          $iscc = Find-Iscc
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $iscc = Find-Iscc
+          }
+          if (-not $iscc) { throw 'ISCC.exe not found' }
           $version = (Select-String -Path CMakeLists.txt -Pattern 'project\(Strata VERSION ([0-9.]+)').Matches[0].Groups[1].Value
           & $iscc "/DAppVersion=$version" "/DBuildDir=$PWD\build\Strata_artefacts\Release" tools\installer\Strata.iss
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -70,6 +80,7 @@ jobs:
           $plugin = "$bundle\Contents\x86_64-win\Strata.vst3"
           $presetDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Strata Presets\CI'
           $localDir = "$env:LOCALAPPDATA\Strata"
+          $backupRoot = "$env:ProgramData\Strata\Backups"
           $flags = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
           function Invoke-StrataSetup([string]$path) {
             $process = Start-Process -FilePath $path -ArgumentList $flags -PassThru -Wait
@@ -84,9 +95,17 @@ jobs:
           }
           Invoke-StrataSetup $setup.FullName
           if (!(Test-Path $app) -or !(Test-Path $plugin)) { throw 'Missing app or VST3' }
-          New-Item -ItemType Directory -Force -Path $presetDir,$localDir | Out-Null
+          # Six old backups and a folder that is not a backup: the repair keeps the newest five
+          # backups and leaves anything else in the backup folder alone.
+          $notes = "$backupRoot\Notes"
+          New-Item -ItemType Directory -Force -Path $presetDir,$localDir,$notes | Out-Null
+          foreach ($day in 1..6) {
+            $old = "$backupRoot\2000-01-0${day}_00-00-00"
+            New-Item -ItemType Directory -Force -Path $old | Out-Null
+            Set-Content -LiteralPath "$old\Strata.exe" -Value 'old'
+          }
           $hashes = @{}
-          foreach ($dir in @($presetDir,$localDir,$appDir,$bundle)) {
+          foreach ($dir in @($presetDir,$localDir,$appDir,$bundle,$notes)) {
             $path = Join-Path $dir ("Test-" + [guid]::NewGuid().ToString() + ".strata")
             Set-Content -LiteralPath $path -Value ([guid]::NewGuid().ToString())
             $hashes[$path] = (Get-FileHash -LiteralPath $path).Hash
@@ -94,12 +113,15 @@ jobs:
           Invoke-StrataSetup $setup.FullName
           Test-StrataPresets
           if (!(Test-Path $app) -or !(Test-Path $plugin)) { throw 'Repair incomplete' }
-          $backups = Get-ChildItem "$localDir\Backups" -Directory -ErrorAction Stop
+          $backups = Get-ChildItem $backupRoot -Directory -ErrorAction Stop | Where-Object Name -match '^\d{4}-\d\d-\d\d_'
           $saved = $backups | Where-Object {
             (Test-Path "$($_.FullName)\Strata.exe") -and
             (Test-Path "$($_.FullName)\Strata.vst3\Contents\x86_64-win\Strata.vst3")
           }
           if (!$saved) { throw 'Repair did not save both binaries' }
+          if ($backups.Count -ne 5) { throw "Expected 5 backups after pruning, found $($backups.Count)" }
+          if ((Test-Path "$backupRoot\2000-01-01_00-00-00") -or (Test-Path "$backupRoot\2000-01-02_00-00-00")) { throw 'Oldest backups were kept' }
+          if (!(Test-Path "$backupRoot\2000-01-03_00-00-00")) { throw 'A newer backup was removed' }
           Invoke-StrataSetup "$appDir\unins000.exe"
           if ((Test-Path $app) -or (Test-Path $plugin)) { throw 'Uninstall incomplete' }
           Test-StrataPresets

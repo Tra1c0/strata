@@ -238,6 +238,20 @@ TEST_CASE ("no allocation on the audio thread", "[amp]")
     REQUIRE (rig.engine.amp().playing()->info().name != "");
 }
 
+TEST_CASE ("a capture says whether its file names what it contains", "[amp]")
+{
+    auto text = readExample ("lstm.nam");
+    REQUIRE (example ("lstm.nam")->info().gearKnown);
+    REQUIRE_FALSE (example ("lstm.nam")->info().cabIncluded);
+    const auto at = text.find ("\"gear_type\": \"amp\"");
+    REQUIRE (at != std::string::npos);
+    text.replace (at, 18, "\"gear_tipo\": \"amp\"");
+    const auto unnamed = capture (text);
+    REQUIRE (unnamed != nullptr);
+    REQUIRE_FALSE (unnamed->info().gearKnown);
+    REQUIRE_FALSE (unnamed->info().cabIncluded);
+}
+
 TEST_CASE ("full-rig capture bypasses the cab", "[amp]")
 {
     auto text = readExample ("lstm.nam");
@@ -550,4 +564,63 @@ TEST_CASE ("amp off with a full-rig capture keeps the cab", "[amp][head]")
     };
     // No amp, so no cabinet from the capture: the cab stage plays and its model matters.
     REQUIRE (render (0) != render (1));
+}
+
+TEST_CASE ("the guitar on input 2 reaches the chain when selected", "[amp][input]")
+{
+    auto render = [] (int channel)
+    {
+        TestRig rig;
+        rig.engine.prepare (48000);
+        rig.engine.setInputChannel (channel);
+        const auto guitar = noiseSignal (4864, 0.1f); // a whole number of 128-sample blocks
+        const std::vector<float> silent (guitar.size(), 0.0f);
+        auto v = defaults();
+        v[Gate] = 0;
+        std::vector<float> l (guitar.size()), r (guitar.size());
+        for (size_t i = 0; i < guitar.size(); i += 128)
+            rig.engine.process (v, silent.data() + i, guitar.data() + i, l.data() + i, r.data() + i, 128);
+        double e = 0;
+        for (size_t i = 2400; i < l.size(); ++i) e += (double) l[i] * l[i] + (double) r[i] * r[i];
+        return e;
+    };
+    REQUIRE (render (0) < 1.0e-12); // input 1 is silent
+    REQUIRE (render (1) > 1.0e-3);
+}
+
+TEST_CASE ("bypass keeps the original stereo input whatever input is selected", "[amp][input]")
+{
+    TestRig rig;
+    rig.engine.prepare (48000);
+    rig.engine.setInputChannel (1);
+    const auto in = stereoInput (1024);
+    auto v = defaults();
+    v[Bypass] = 1;
+    std::vector<float> l (in.l.size()), r (in.r.size());
+    for (size_t i = 0; i < in.l.size(); i += 128)
+        rig.engine.process (v, in.l.data() + i, in.r.data() + i, l.data() + i, r.data() + i, 128);
+    REQUIRE (l == in.l);
+    REQUIRE (r == in.r);
+}
+
+TEST_CASE ("what a capture contains can be set against its file", "[amp][head]")
+{
+    // The example capture says "amp": by default the cab plays; set to full rig, the cab is skipped.
+    auto render = [&] (int mode, float cabinet)
+    {
+        TestRig rig;
+        rig.engine.prepare (48000);
+        rig.engine.amp().captures().post (example ("lstm.nam"));
+        rig.engine.amp().setCabOverride (mode);
+        auto v = flatCapture();
+        v[Cabinet] = cabinet;
+        const auto in = noiseSignal (4864);
+        std::vector<float> l (in.size()), r (in.size());
+        for (size_t i = 0; i < in.size(); i += 128)
+            rig.engine.process (v, in.data() + i, nullptr, l.data() + i, r.data() + i, 128);
+        return l;
+    };
+    REQUIRE (render (0, 0) != render (0, 1)); // file says amp: cab plays
+    REQUIRE (render (1, 0) != render (1, 1)); // amp only: cab plays
+    REQUIRE (render (2, 0) == render (2, 1)); // full rig: cab skipped
 }

@@ -208,7 +208,7 @@ Page::Page (int i, StrataProcessor& p, Bindings& b)
             for (int k = 0; k < 4; ++k)
             {
                 stomp (effects[k], mixParams[k], x[k], 368);
-                effects[k].setTooltip ("Bypass this effect or recall its last non-zero mix");
+                effects[k].setTooltip ("Bypass this effect, or bring back the mix it had when it was switched off");
                 effects[k].onClick = [this, k]
                 {
                     const auto amount = bindings.value (mixParams[k]);
@@ -231,8 +231,9 @@ void Page::updateFootswitches()
 {
     for (int k = 0; k < 4; ++k)
     {
+        // The mix to restore is stored when the footswitch turns the effect off, not here:
+        // a knob turned down to 0 would otherwise leave its last tiny value behind.
         const auto mixValue = bindings.value (mixParams[k]);
-        if (mixValue > 0.f) savedMix[(size_t) k] = mixValue;
         effects[k].setToggleState (mixValue > 0.f, juce::dontSendNotification);
     }
 }
@@ -261,7 +262,7 @@ void Page::chooseImpulse (int slot)
 
 void Page::showCaptureMenu()
 {
-    enum { load = 1, unload, full, lite, calibrate, levelBase = 100 };
+    enum { load = 1, unload, full, lite, calibrate, cabBase = 50, levelBase = 100 };
     const auto info = processor.captureInfo();
     const bool loaded = processor.hasCapture();
     const bool isLite = processor.captureQuality() == amp::Quality::Lite;
@@ -279,8 +280,18 @@ void Page::showCaptureMenu()
     menu.addItem (full, "Full", loaded && info.slimmable, ! isLite);
     menu.addItem (lite, "Lite   /   Less CPU", loaded && info.slimmable, isLite);
     menu.addSeparator();
-    menu.addItem (calibrate, "Calibrate input to the capture", true, processor.calibrationEnabled());
+    menu.addItem (calibrate, "Calibrate input to the capture", info.hasInputLevel, processor.calibrationEnabled());
     menu.addSubMenu ("Interface level at 0 dBFS", levels);
+    if (loaded && ! info.hasInputLevel)
+        menu.addItem (-1, "The capture does not state its input level", false, false);
+    menu.addSeparator();
+    juce::PopupMenu contents;
+    const int cab = processor.captureCab();
+    contents.addItem (cabBase, juce::String ("As the file says (") + (info.cabIncluded ? "full rig" : "amp or not stated") + ")",
+                      loaded, cab == 0);
+    contents.addItem (cabBase + 1, "Amp only   /   use the cab stage", loaded, cab == 1);
+    contents.addItem (cabBase + 2, "Full rig   /   skip the cab stage", loaded, cab == 2);
+    menu.addSubMenu ("Capture contains", contents, loaded);
 
     juce::Component::SafePointer<Page> self (this);
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&captureMenu).withMinimumWidth (260),
@@ -311,6 +322,8 @@ void Page::showCaptureMenu()
                                 p.unloadCapture();
                             else if (result == full || result == lite)
                                 p.setCaptureQuality (result == lite ? amp::Quality::Lite : amp::Quality::Full);
+                            else if (result >= cabBase && result <= cabBase + 2)
+                                p.setCaptureCab (result - cabBase);
                             else if (result == calibrate)
                                 p.setCalibration (! p.calibrationEnabled(), p.interfaceLevelDbu());
                             else if (result >= levelBase)
@@ -330,8 +343,24 @@ juce::String Page::noteText() const
             case 2: return "CLEAN    /    1 STAGE";
             default:
                 if (! processor.hasCapture()) return "SELECT A .NAM FILE";
-                return juce::String (processor.captureInfo().cabIncluded ? "AMP + CAB" : "AMP")
-                     + "    /    POST TONE    /    " + processor.captureName();
+                {
+                    // Contents and calibration in plain words, so unknown levels are visible.
+                    const auto info = processor.captureInfo();
+                    const int cab = processor.captureCab();
+                    juce::String text = processor.captureHasCab() ? "FULL RIG" : "AMP ONLY";
+                    if (cab == 0 && ! info.gearKnown)
+                        text << " ?"; // the file does not say; amp only is assumed
+                    else if (cab != 0)
+                        text << " (SET)";
+                    text << "    /    ";
+                    if (! info.hasInputLevel)
+                        text << "INPUT LEVEL UNKNOWN";
+                    else if (! processor.calibrationEnabled())
+                        text << "NOT CALIBRATED";
+                    else
+                        text << "CALIBRATED " << juce::String (processor.interfaceLevelDbu(), 0) << " DBU";
+                    return text + "    /    " + processor.captureName();
+                }
         }
     }
     if (index == 3)
@@ -370,14 +399,14 @@ void Page::refresh()
     if (index == 3)
     {
         const bool extra = (int) bindings.value (Model) == amp::CaptureModel && processor.hasCapture()
-                        && processor.captureInfo().cabIncluded;
+                        && processor.captureHasCab();
         if (useCab.isVisible() != extra) { useCab.setVisible (extra); repaint(); }
         for (int k = 0; k < 2; ++k)
             cabSlots[k].remove.setVisible (processor.hasImpulse (k) && (k == 1 || processor.impulseName (0).isNotEmpty()));
         if (micValue != bindings.value (Focus))
         {
             micValue = bindings.value (Focus);
-            repaint (393, 131, 334, 223);
+            repaint (393, 131, 334, 236); // microphone, its ring and the cable down to y 363
         }
     }
     if (index == 4) equalizer->updateRate (processor.getSampleRate());

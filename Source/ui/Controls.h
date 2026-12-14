@@ -6,15 +6,35 @@ namespace strata
 {
 // Slider that redraws when keyboard focus arrives or leaves, so the focus ring shows.
 // Ctrl-click resets to the default value, as in the prototype.
+// Every reset and arrow-key step is wrapped as a drag, so the host sees a gesture
+// and the undo history records one step.
 class FocusSlider : public juce::Slider
 {
 public:
-    void focusGained (FocusChangeType) override { repaint(); }
-    void focusLost (FocusChangeType) override { repaint(); }
+    void focusGained (FocusChangeType) override { repaintWithFrame(); }
+    void focusLost (FocusChangeType) override { repaintWithFrame(); }
+    // True while a double-click or Ctrl-click sets the default value.
+    bool isResetting() const { return resetting; }
+    void mouseDoubleClick (const juce::MouseEvent& e) override
+    {
+        const juce::ScopedValueSetter<bool> scope (resetting, true);
+        juce::Slider::mouseDoubleClick (e);
+    }
+    bool keyPressed (const juce::KeyPress& key) override
+    {
+        const bool arrow = key == juce::KeyPress::upKey || key == juce::KeyPress::downKey
+                        || key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey;
+        if (! arrow || key.getModifiers().isAnyModifierKeyDown())
+            return juce::Slider::keyPressed (key);
+        const ScopedDragNotification drag (*this);
+        return juce::Slider::keyPressed (key);
+    }
     void mouseDown (const juce::MouseEvent& e) override
     {
         if (e.mods.isCtrlDown() && isDoubleClickReturnEnabled())
         {
+            const juce::ScopedValueSetter<bool> scope (resetting, true);
+            const ScopedDragNotification drag (*this);
             setValue (getDoubleClickReturnValue(), juce::sendNotificationSync);
             return;
         }
@@ -34,6 +54,15 @@ public:
     }
     // The slider lays itself out with the look-and-feel it has when sized; redo it once it has a parent.
     void parentHierarchyChanged() override { resized(); }
+
+private:
+    // A Knob or MixSlider draws its caption in the focus colour, so the parent repaints too.
+    void repaintWithFrame()
+    {
+        repaint();
+        if (auto* parent = getParentComponent()) parent->repaint();
+    }
+    bool resetting = false;
 };
 
 // Rotary control with the parameter name and value under it (or a bare small knob).

@@ -18,6 +18,7 @@ struct CaptureInfo
     std::string name;         // metadata "name", may be empty
     double modelRate = 48000; // training sample rate
     bool cabIncluded = false; // gear_type says the capture contains a cabinet
+    bool gearKnown = false;   // the file names a gear_type at all
     bool hasLoudness = false;
     double loudness = 0;      // dB
     bool hasInputLevel = false;

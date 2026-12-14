@@ -98,6 +98,17 @@ public:
     bool calibrationEnabled() const;
     double interfaceLevelDbu() const;
 
+    // What the loaded capture contains: 0 = as its file says, 1 = amp only, 2 = full rig (amp and cab).
+    // Stored with the capture; a newly loaded file starts at 0.
+    void setCaptureCab (int mode);
+    int captureCab() const;
+    // The effective answer: the capture contains a cabinet.
+    bool captureHasCab() const;
+
+    // Which interface input carries the guitar (0 = input 1, 1 = input 2). Part of the project, not of presets.
+    void setInputChannel (int channel);
+    int inputChannel() const { return engine.inputChannel(); }
+
     strata::Tuner& tuner() { return tunerState; }
     float inputPeak() const { return engine.inputPeak(); }
     float outputPeak() const { return engine.outputPeak(); }
@@ -211,6 +222,7 @@ private:
     strata::amp::Quality quality = strata::amp::Quality::Full;
     bool calibrate = false;
     double interfaceDbu = 12.0;
+    int captureCabMode = 0;
     double builtRate = 0;
     std::shared_ptr<std::atomic<bool>> alive = std::make_shared<std::atomic<bool>> (true);
 

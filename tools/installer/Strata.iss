@@ -1,5 +1,5 @@
 ﻿; Windows installer for Strata (Inno Setup 6 or 7). Built in CI:
-;   iscc /DAppVersion=0.4.1 /DBuildDir=<build>\Strata_artefacts\Release tools\installer\Strata.iss
+;   iscc /DAppVersion=0.4.2 /DBuildDir=<build>\Strata_artefacts\Release tools\installer\Strata.iss
 ; Installs the VST3 into the common VST3 folder and the standalone app into Program Files.
 ; Back up the program files before replacement. Never move or remove user folders.
 ; Presets are owned by the user, including presets saved inside a program folder.
@@ -51,6 +51,8 @@ de.ManageInfo=Schließe Strata und deine DAW. Eigene Presets bleiben bei beiden 
 en.ManageInfo=Close Strata and your DAW. Both options keep your own presets.
 de.Upgrade=Auf {#AppVersion} aktualisieren oder Installation reparieren
 en.Upgrade=Update to {#AppVersion} or repair installation
+de.Downgrade=Auf die ältere Version {#AppVersion} zurückgehen (installiert ist eine neuere)
+en.Downgrade=Go back to the older version {#AppVersion} (a newer one is installed)
 de.Remove=Installierte Version deinstallieren
 en.Remove=Uninstall the installed version
 de.NoBackup=Die bisherige Version konnte nicht gesichert werden. Die Installation wurde gestoppt. Prüfe den freien Speicher und die Zugriffsrechte.
@@ -103,6 +105,10 @@ const
   LegacyKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\StrataAudioSuite';
   ModulePath = '\Contents\x86_64-win\Strata.vst3';
   InfoPath = '\Contents\Resources\moduleinfo.json';
+  { Backups go to ProgramData: an elevated setup may run under another account than the
+    person using Strata, and that account's local app data is not theirs. }
+  BackupRoot = '{commonappdata}\Strata\Backups';
+  KeepBackups = 5;
 var
   Maintenance: TInputOptionWizardPage;
   Uninstaller: String;
@@ -140,6 +146,40 @@ begin
   Result := True;
 end;
 
+{ Takes the next dot-separated number off the front of S. Missing parts count as 0. }
+function VersionPart(var S: String): Integer;
+var
+  P: Integer;
+begin
+  P := Pos('.', S);
+  if P = 0 then
+  begin
+    Result := StrToIntDef(Trim(S), 0);
+    S := '';
+  end
+  else
+  begin
+    Result := StrToIntDef(Trim(Copy(S, 1, P - 1)), 0);
+    Delete(S, 1, P);
+  end;
+end;
+
+{ -1 if A is older than B, 1 if newer, 0 if the same (up to four parts). }
+function CompareVersions(A, B: String): Integer;
+var
+  I, X, Y: Integer;
+begin
+  Result := 0;
+  for I := 1 to 4 do
+  begin
+    X := VersionPart(A);
+    Y := VersionPart(B);
+    if X < Y then Result := -1;
+    if X > Y then Result := 1;
+    if Result <> 0 then exit;
+  end;
+end;
+
 procedure InitializeWizard;
 var
   Version: String;
@@ -148,7 +188,10 @@ begin
   if not FindInstalled(Version) then exit;
   Maintenance := CreateInputOptionPage(wpWelcome, CustomMessage('ManageTitle'),
     FmtMessage(CustomMessage('ManageFound'), [Version]), CustomMessage('ManageInfo'), True, False);
-  Maintenance.Add(CustomMessage('Upgrade'));
+  if CompareVersions(Version, '{#AppVersion}') > 0 then
+    Maintenance.Add(CustomMessage('Downgrade'))
+  else
+    Maintenance.Add(CustomMessage('Upgrade'));
   Maintenance.Add(CustomMessage('Remove'));
   Maintenance.SelectedValueIndex := 0;
 end;
@@ -200,6 +243,67 @@ begin
 #endif
 end;
 
+{ Copies every file below Source. Used for the 0.2 prototype, whose bundle may hold more
+  than the module (its own resources, presets saved inside it). Nothing is moved. }
+function SaveTree(const Source, Destination: String): Boolean;
+var
+  Find: TFindRec;
+begin
+  Result := True;
+  if not FindFirst(Source + '\*', Find) then exit;
+  try
+    repeat
+      if (Find.Name <> '.') and (Find.Name <> '..') then
+      begin
+        if (Find.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
+          Result := SaveTree(Source + '\' + Find.Name, Destination + '\' + Find.Name)
+        else
+          Result := SaveOne(Source + '\' + Find.Name, Destination + '\' + Find.Name);
+        if not Result then exit;
+      end;
+    until not FindNext(Find);
+  finally
+    FindClose(Find);
+  end;
+end;
+
+{ Names made by PrepareToInstall: yyyy-mm-dd_hh-nn-ss, maybe with -n after it. }
+function IsBackupName(const Name: String): Boolean;
+begin
+  Result := (Length(Name) >= 19) and (Name[5] = '-') and (Name[8] = '-') and (Name[11] = '_')
+    and (Name[14] = '-') and (Name[17] = '-') and (StrToIntDef(Copy(Name, 1, 4), 0) >= 2000);
+end;
+
+{ Keeps the newest backups. Only folders named like a backup are touched; any other
+  file or folder in the backup folder stays. }
+procedure PruneBackups(const Root: String);
+var
+  Names: TStringList;
+  Find: TFindRec;
+  I: Integer;
+begin
+  Names := TStringList.Create;
+  try
+    if FindFirst(Root + '\*', Find) then
+    try
+      repeat
+        if ((Find.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and IsBackupName(Find.Name) then
+          Names.Add(Find.Name);
+      until not FindNext(Find);
+    finally
+      FindClose(Find);
+    end;
+    Names.Sort;
+    for I := 0 to Names.Count - 1 - KeepBackups do
+    begin
+      Log('Removing old backup ' + Root + '\' + Names[I]);
+      DelTree(Root + '\' + Names[I], True, True, True);
+    end;
+  finally
+    Names.Free;
+  end;
+end;
+
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Bundle, Backups, Base, Target, Previous, AppFile: String;
@@ -208,7 +312,7 @@ begin
   { Only copy known binaries and metadata. Inno handles replacement and rollback.
     A failed backup must never result in deleting a directory or a preset. }
   Result := CustomMessage('NoBackup');
-  Base := ExpandConstant('{localappdata}\Strata\Backups\') + GetDateTimeString('yyyy-mm-dd_hh-nn-ss', '-', '-');
+  Base := ExpandConstant(BackupRoot) + '\' + GetDateTimeString('yyyy-mm-dd_hh-nn-ss', '-', '-');
   Backups := Base;
   Index := 0;
   while DirExists(Backups) do
@@ -228,8 +332,9 @@ begin
     if not SaveOne(Bundle + ModulePath, Target + ModulePath) then exit;
     if not SaveOne(Bundle + InfoPath, Target + InfoPath) then exit;
     Previous := ExpandConstant('{commoncf64}\VST3\Strata-0.2.vst3');
-    if (not FileExists(Bundle + InfoPath)) and (not DirExists(Previous)) then
-      if not SaveOne(Bundle + ModulePath, Previous + ModulePath) then exit;
+    if (not FileExists(Bundle + InfoPath)) and (not DirExists(Previous)) and FileExists(Bundle + ModulePath) then
+      if not SaveTree(Bundle, Previous) then exit;
   end;
+  if DirExists(Backups) then PruneBackups(ExpandConstant(BackupRoot));
   Result := '';
 end;

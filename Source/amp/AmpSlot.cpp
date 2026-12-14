@@ -47,7 +47,14 @@ void AmpSlot::configure (const Values& v)
 
 bool AmpSlot::cabIncluded (const Values& v) const
 {
-    return (int) v[Model] == CaptureModel && v[Head] >= 0.5f && current != nullptr && current->info().cabIncluded;
+    if ((int) v[Model] != CaptureModel || v[Head] < 0.5f || current == nullptr)
+        return false;
+    switch (cabOverride.load (std::memory_order_relaxed))
+    {
+        case 1: return false;
+        case 2: return true;
+        default: return current->info().cabIncluded;
+    }
 }
 
 int AmpSlot::latency() const

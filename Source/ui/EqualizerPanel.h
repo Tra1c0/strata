@@ -203,7 +203,8 @@ public:
             addChildComponent (s);
             bindings.slider (pid (i), s);
             s.setDoubleClickReturnValue (true, 0.);
-            s.onDragStart = [this, i] { begin (i, true); };
+            // A reset (double-click, Ctrl-click) sets this band alone, even when it is linked.
+            s.onDragStart = [this, i] { if (! strips[(size_t) i].isResetting()) begin (i, true); };
             s.onDragEnd = [this] { finish(); };
             s.onValueChange = [this, i]
             {

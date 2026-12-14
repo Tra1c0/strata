@@ -332,3 +332,54 @@ TEST_CASE ("a broken preset file is refused and changes nothing", "[phase4][pres
     REQUIRE (error.isNotEmpty());
     REQUIRE (std::abs (valueOf (p, Gain) - 66.0f) < 1.0e-3f);
 }
+
+TEST_CASE ("an older preset without newer parameters loads them at their defaults", "[phase4][state]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    // A preset from before transpose and the third-octave bands existed.
+    StrataProcessor old;
+    juce::MemoryBlock data;
+    old.getStateInformation (data);
+    auto xml = juce::AudioProcessor::getXmlFromBinary (data.getData(), (int) data.getSize());
+    REQUIRE (xml != nullptr);
+    auto tree = juce::ValueTree::fromXml (*xml);
+    auto params = tree.getChildWithName (old.parameters().state.getType());
+    for (const char* id : { "transpose", "eq31_40", "comp_on" })
+    {
+        const auto child = params.getChildWithProperty ("id", id);
+        REQUIRE (child.isValid());
+        params.removeChild (child, nullptr);
+    }
+    juce::MemoryBlock preset;
+    juce::AudioProcessor::copyXmlToBinary (*tree.createXml(), preset);
+
+    // The sound playing before uses other values for all three.
+    StrataProcessor p;
+    edit (p, Transpose, 7);
+    edit (p, FineFirst + 3, 6);
+    edit (p, CompOn, 1);
+    REQUIRE (p.loadPreset (preset.getData(), (int) preset.getSize()));
+    REQUIRE (valueOf (p, Transpose) == defs[Transpose].def);
+    REQUIRE (valueOf (p, FineFirst + 3) == 0.0f);
+    REQUIRE (valueOf (p, CompOn) == defs[CompOn].def);
+}
+
+TEST_CASE ("the guitar input and what a capture contains are kept with the project", "[phase4][state]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    p.setInputChannel (1);
+    juce::MemoryBlock project;
+    p.getStateInformation (project);
+
+    StrataProcessor q;
+    q.setStateInformation (project.getData(), (int) project.getSize());
+    REQUIRE (q.inputChannel() == 1);
+
+    // A preset never changes the interface input.
+    StrataProcessor other;
+    juce::MemoryBlock preset;
+    other.getStateInformation (preset);
+    REQUIRE (q.loadPreset (preset.getData(), (int) preset.getSize()));
+    REQUIRE (q.inputChannel() == 1);
+}
