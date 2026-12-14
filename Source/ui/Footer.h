@@ -21,6 +21,7 @@ public:
 
 private:
     void updateCompareButtons();
+    void updateGroupVisibility();
 
     StrataProcessor& processor;
     Bindings& bindings;
@@ -29,6 +30,7 @@ private:
     juce::ComboBox transpose;
     float meterIn = 0, meterOut = 0, lastInput = 0, lastOutput = 0;
     bool tunerShown = false;
+    int learning = -1; // parameter waiting for a MIDI controller
     juce::String note;
     int cents = 0;
 };

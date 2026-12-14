@@ -1,4 +1,5 @@
 #include "core/History.h"
+#include "core/Metronome.h"
 #include "core/PitchShifter.h"
 
 #include <cmath>
@@ -143,4 +144,119 @@ TEST_CASE ("transpose at 0 leaves the signal untouched", "[phase4][transpose]")
         REQUIRE (l == x);
         REQUIRE (r == -x);
     }
+}
+
+namespace
+{
+void sendController (StrataProcessor& p, int cc, int value)
+{
+    juce::AudioBuffer<float> buffer (2, 64);
+    buffer.clear();
+    juce::MidiBuffer midi;
+    midi.addEvent (juce::MidiMessage::controllerEvent (1, cc, value), 3);
+    p.processBlock (buffer, midi);
+}
+} // namespace
+
+TEST_CASE ("MIDI learn assigns the next controller", "[phase4][midi]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    p.prepareToPlay (48000, 64);
+    REQUIRE (p.acceptsMidi());
+    sendController (p, 21, 127); // nothing assigned: no change
+    REQUIRE (std::abs (valueOf (p, Gain) - defs[Gain].def) < 1.0e-3f);
+
+    p.startMidiLearn (Gain);
+    sendController (p, 21, 127);
+    REQUIRE (p.midiLearnTarget() == -1);
+    REQUIRE (p.controllerFor (Gain) == 21);
+    REQUIRE (valueOf (p, Gain) == 100.0f);
+    sendController (p, 21, 0);
+    REQUIRE (valueOf (p, Gain) == 0.0f);
+
+    // Switches follow the controller's upper and lower half.
+    p.startMidiLearn (Boost);
+    sendController (p, 64, 0);
+    REQUIRE (valueOf (p, Boost) == 0.0f);
+    sendController (p, 64, 127);
+    REQUIRE (valueOf (p, Boost) == 1.0f);
+
+    // One controller per parameter, one parameter per controller.
+    p.startMidiLearn (Gain);
+    sendController (p, 22, 64);
+    REQUIRE (p.controllerFor (Gain) == 22);
+    p.startMidiLearn (Bass);
+    sendController (p, 22, 64);
+    REQUIRE (p.controllerFor (Bass) == 22);
+    REQUIRE (p.controllerFor (Gain) == -1);
+
+    p.forgetMidi (Bass);
+    REQUIRE (p.controllerFor (Bass) == -1);
+    REQUIRE (p.hasMidiAssignments()); // Boost on CC 64 stays
+    p.forgetAllMidi();
+    REQUIRE_FALSE (p.hasMidiAssignments());
+}
+
+TEST_CASE ("MIDI assignments belong to the project, not to presets", "[phase4][midi]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    p.prepareToPlay (48000, 64);
+    p.startMidiLearn (Gain);
+    sendController (p, 21, 64);
+    juce::MemoryBlock project;
+    p.getStateInformation (project);
+
+    StrataProcessor q;
+    q.setStateInformation (project.getData(), (int) project.getSize());
+    REQUIRE (q.controllerFor (Gain) == 21);
+
+    // A preset saved elsewhere, without assignments, keeps this instance's assignments.
+    StrataProcessor other;
+    juce::MemoryBlock preset;
+    other.getStateInformation (preset);
+    REQUIRE (q.loadPreset (preset.getData(), (int) preset.getSize()));
+    REQUIRE (q.controllerFor (Gain) == 21);
+    REQUIRE (q.canUndo()); // a preset load is an undo step
+}
+
+namespace
+{
+std::vector<int> clickStarts (const std::vector<float>& x)
+{
+    std::vector<int> starts;
+    for (size_t i = 0; i < x.size(); ++i)
+        if (x[i] != 0.0f && (i == 0 || x[i - 1] == 0.0f) && (starts.empty() || (int) i - starts.back() > 1000))
+            starts.push_back ((int) i);
+    return starts;
+}
+} // namespace
+
+TEST_CASE ("metronome clicks on the beat", "[phase4][metronome]")
+{
+    Metronome m;
+    m.prepare (48000);
+    std::vector<float> out (96000, 0.0f);
+    for (int pos = 0; pos < 96000; pos += 500) // blocks of 500 samples, 120 bpm free-running
+        m.render (out.data() + pos, nullptr, 500, 120, 0.5f, std::nullopt);
+    const auto starts = clickStarts (out);
+    REQUIRE (starts.size() == 4);
+    for (size_t k = 0; k < starts.size(); ++k)
+        REQUIRE (std::abs (starts[k] - (int) k * 24000) <= 1);
+
+    // Following the host from beat 3.5 of a 4/4 bar: next downbeat (beat 4) after 12000 samples.
+    Metronome h;
+    h.prepare (48000);
+    std::vector<float> synced (48000, 0.0f);
+    Metronome::HostPosition host { 3.5, 0.0, 4 };
+    for (int pos = 0; pos < 48000; pos += 480)
+    {
+        host.ppq = 3.5 + (double) pos / 24000.0;
+        h.render (synced.data() + pos, nullptr, 480, 120, 0.5f, host);
+    }
+    const auto hostStarts = clickStarts (synced);
+    REQUIRE (hostStarts.size() == 2);
+    REQUIRE (std::abs (hostStarts[0] - 12000) <= 1);
+    REQUIRE (std::abs (hostStarts[1] - 36000) <= 1);
 }

@@ -11,7 +11,7 @@ namespace strata
 class History
 {
 public:
-    explicit History (size_t limit = 200) : limit (limit) {}
+    explicit History (size_t maxSteps = 200) : limit (maxSteps) {}
 
     // Forgets every step; `now` becomes the starting point.
     void reset (const Values& now)

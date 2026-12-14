@@ -90,6 +90,19 @@ CHUG-Band im EQ und einen Doubler.
   tiefe Töne können leicht schweben. Zum Üben in anderer Stimmung gedacht, nicht als Ersatz für echtes
   Runterstimmen bei Aufnahmen.
 
+## MIDI Learn und Metronom (ab Phase 4)
+
+- **Rechtsklick auf einen Regler, Schalter oder ein Auswahlfeld** → „MIDI learn“, dann am
+  Controller (Fußleiste, Expression-Pedal, Drehregler) bewegen. Die Fußleiste zeigt währenddessen
+  „MIDI LEARN“. Ein Controller (CC) steuert genau einen Parameter. Im selben Menü: „Forget MIDI CC …“
+  und „Forget all MIDI assignments“. Schalter springen bei CC-Werten über 63 auf an.
+- Standalone: MIDI-Eingang in **AUDIO SET** aktivieren. In der DAW den MIDI-Ausgang des Controllers auf
+  die Strata-Spur leiten.
+- Zuordnungen gehören zum Projekt bzw. zur App-Sitzung. Presets und A/B ändern sie nicht.
+- **CLICK** (oben) schaltet das Metronom ein, der Knopf zeigt dann das Tempo. **Rechtsklick**: Tempo
+  (40–240 BPM) und Lautstärke. In der DAW folgt es dem Songtempo und, wenn die DAW läuft, ihren
+  Taktschlägen (erster Schlag im Takt höher).
+
 ## Grenzen dieses Stands
 
 - Klang identisch mit dem Prototyp 0.2 (automatisch verglichen), also noch ohne echten Pickup-Bezug.

@@ -43,7 +43,7 @@ bool PresetBar::keyPressed (const juce::KeyPress& key)
 PresetBar::Zone PresetBar::zoneAt (juce::Point<int> pos) const
 {
     if (pos.x < 42) return Zone::Previous;
-    if (pos.x >= 362) return Zone::Next;
+    if (pos.x >= getWidth() - 42) return Zone::Next;
     return Zone::Name;
 }
 
@@ -66,10 +66,11 @@ void PresetBar::paint (juce::Graphics& g)
     StrataLookAndFeel::drawBox (g, getLocalBounds().toFloat(), theme::presetFace,
                                 hasKeyboardFocus (false) ? theme::ember : theme::presetEdge);
     StrataLookAndFeel::drawArrow (g, { 21, 21 }, -1, hover == Zone::Previous ? theme::ember : theme::pale);
-    StrataLookAndFeel::drawArrow (g, { 383, 21 }, 1, hover == Zone::Next ? theme::ember : theme::pale);
+    const float w = (float) getWidth();
+    StrataLookAndFeel::drawArrow (g, { w - 21, 21 }, 1, hover == Zone::Next ? theme::ember : theme::pale);
     g.setColour (theme::line);
     g.drawLine (42, 8, 42, 34, 1.0f);
-    g.drawLine (362, 8, 362, 34, 1.0f);
+    g.drawLine (w - 42, 8, w - 42, 34, 1.0f);
 
     const int index = processor.getCurrentProgram();
     g.setFont (theme::font (theme::labelSize, true));
@@ -78,8 +79,8 @@ void PresetBar::paint (juce::Graphics& g)
     g.setFont (theme::font (theme::presetSize, true));
     g.setColour (hover == Zone::Name ? theme::ember : theme::pale);
     const auto name = juce::String (programName (index)) + (modified() ? "  *" : "");
-    g.drawText (name, 95, 0, 235, 42, juce::Justification::centredLeft, true);
-    StrataLookAndFeel::drawChevron (g, { 338, 21 }, theme::dim);
+    g.drawText (name, 95, 0, getWidth() - 169, 42, juce::Justification::centredLeft, true);
+    StrataLookAndFeel::drawChevron (g, { w - 66, 21 }, theme::dim);
 }
 
 void PresetBar::mouseMove (const juce::MouseEvent& e)
@@ -197,6 +198,13 @@ Header::Header (StrataProcessor& p, Bindings& bindings)
     };
     addAndMakeVisible (tuner);
 
+    click.setClickingTogglesState (true);
+    click.setTooltip ("Metronome on/off. Right-click: tempo and volume. In a DAW it follows the song tempo.");
+    click.setToggleState (processor.metronomeOn(), juce::dontSendNotification);
+    click.onClick = [this] { processor.setMetronome (click.getToggleState()); refresh(); };
+    click.addMouseListener (this, false);
+    addAndMakeVisible (click);
+
     if (standalone)
     {
         audio.setTooltip ("Audio and MIDI settings");
@@ -221,11 +229,12 @@ void Header::resized()
 {
     undo.setBounds (222, 20, 34, 36);
     redo.setBounds (258, 20, 34, 36);
-    presets.setBounds (301, 17, 404, 42);
-    load.setBounds (719, 17, 39, 42);
-    save.setBounds (763, 17, 39, 42);
-    tuner.setBounds (805, 20, 62, 36);
-    audio.setBounds (874, 20, 109, 36);
+    presets.setBounds (301, 17, 360, 42);
+    load.setBounds (670, 17, 39, 42);
+    save.setBounds (712, 17, 39, 42);
+    tuner.setBounds (757, 20, 62, 36);
+    click.setBounds (825, 20, 76, 36);
+    audio.setBounds (907, 20, 84, 36);
     bypass.setBounds (997, 20, 98, 36);
 }
 
@@ -251,7 +260,7 @@ void Header::paint (juce::Graphics& g)
     {
         g.setFont (theme::font (theme::labelSize, true));
         g.setColour (theme::dim);
-        g.drawText ("V S T 3", 889, 20, 92, 36, juce::Justification::centred);
+        g.drawText ("V S T 3", 907, 20, 84, 36, juce::Justification::centred);
     }
 }
 
@@ -260,7 +269,7 @@ void Header::paintOverChildren (juce::Graphics& g)
     if (standalone)
     {
         g.setColour (audioRunning() ? theme::live : theme::ember);
-        g.fillEllipse (890.0f - 3.2f, 38.0f - 3.2f, 6.4f, 6.4f);
+        g.fillEllipse (918.0f - 3.2f, 38.0f - 3.2f, 6.4f, 6.4f);
     }
 }
 
@@ -277,11 +286,11 @@ void Header::refresh()
 {
     if (standalone)
     {
-        juce::String text = "    AUDIO SET";
+        juce::String text = "   AUDIO SET";
 #if JucePlugin_Build_Standalone
         if (auto* holder = juce::StandalonePluginHolder::getInstance())
             if (auto* device = holder->deviceManager.getCurrentAudioDevice())
-                text = device->getTypeName() == "ASIO" ? "    ASIO ON" : "    AUDIO ON";
+                text = device->getTypeName() == "ASIO" ? "   ASIO ON" : "   AUDIO ON";
 #endif
         if (audio.getButtonText() != text)
         {
@@ -289,9 +298,54 @@ void Header::refresh()
             repaint();
         }
     }
+    const juce::String clickText = click.getToggleState()
+        ? juce::String (juce::roundToInt (processor.hostTempo() > 0 ? processor.hostTempo() : processor.metronomeTempo())) + " BPM"
+        : juce::String ("CLICK");
+    if (click.getButtonText() != clickText)
+        click.setButtonText (clickText);
     undo.setEnabled (processor.canUndo());
     redo.setEnabled (processor.canRedo());
     presets.repaint();
+}
+
+void Header::mouseDown (const juce::MouseEvent& e)
+{
+    if (e.eventComponent == &click && e.mods.isPopupMenu())
+        showClickMenu();
+}
+
+void Header::showClickMenu()
+{
+    enum { tempoBase = 1000, levelBase = 2000 };
+    const int bpm = juce::roundToInt (processor.metronomeTempo());
+    const bool hostTempo = processor.hostTempo() > 0;
+    juce::PopupMenu menu;
+    menu.addSectionHeader (hostTempo ? "Tempo: from the DAW (" + juce::String (juce::roundToInt (processor.hostTempo())) + " BPM)"
+                                     : "Tempo: " + juce::String (bpm) + " BPM");
+    for (const auto& [from, to] : { std::pair { 40, 95 }, std::pair { 100, 155 }, std::pair { 160, 240 } })
+    {
+        juce::PopupMenu range;
+        for (int t = from; t <= to; t += 5)
+            range.addItem (tempoBase + t, juce::String (t) + " BPM", ! hostTempo, t == bpm);
+        menu.addSubMenu (juce::String (from) + " - " + juce::String (to) + " BPM", range, ! hostTempo);
+    }
+    juce::PopupMenu levels;
+    const int level = juce::roundToInt (processor.metronomeLevel());
+    for (int db = 0; db >= -30; db -= 6)
+        levels.addItem (levelBase - db, juce::String (db) + " dB", true, db == level);
+    menu.addSubMenu ("Volume", levels);
+    juce::Component::SafePointer<Header> self (this);
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&click),
+                        [self] (int result)
+                        {
+                            if (self == nullptr || result <= 0)
+                                return;
+                            if (result >= levelBase)
+                                self->processor.setMetronomeLevel ((float) -(result - levelBase));
+                            else if (result >= tempoBase)
+                                self->processor.setMetronomeTempo (result - tempoBase);
+                            self->refresh();
+                        });
 }
 
 void Header::loadPreset()
@@ -307,7 +361,7 @@ void Header::loadPreset()
                               juce::MemoryBlock data;
                               if (! fc.getResult().loadFileAsData (data) || data.getSize() == 0)
                                   return;
-                              self->processor.setStateInformation (data.getData(), (int) data.getSize());
+                              self->processor.loadPreset (data.getData(), (int) data.getSize());
                               self->repaint();
                           });
 }

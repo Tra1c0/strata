@@ -17,6 +17,9 @@ public:
     void paint (juce::Graphics&) override;
     void resized() override;
     bool keyPressed (const juce::KeyPress&) override; // Ctrl+Z undo, Ctrl+Y / Ctrl+Shift+Z redo
+    // Right-click on any control of a parameter: MIDI learn menu (events from all children).
+    void mouseDown (const juce::MouseEvent&) override;
+    void showMidiMenu (int param, juce::Component* target);
 
     void showSection (strata::Section);
     strata::Section currentSection() const;

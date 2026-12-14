@@ -15,6 +15,9 @@ const juce::Identifier impulseType { "Impulse" };
 const juce::Identifier captureType { "Capture" };
 const juce::Identifier impulsesType { "Impulses" };
 const juce::Identifier slotType { "Slot" };
+const juce::Identifier midiType { "Midi" };
+const juce::Identifier controllerType { "Controller" };
+const juce::Identifier metronomeType { "Metronome" };
 constexpr int stateVersion = 3;          // 3: two impulse slots; 2: capture and calibration; 1 still loads
 constexpr size_t maxCaptureFileBytes = 16u * 1024u * 1024u;
 constexpr size_t maxImpulseFileBytes = 32u * 1024u * 1024u;
@@ -33,6 +36,8 @@ StrataProcessor::StrataProcessor()
     for (auto* parameter : getParameters())
         parameter->addListener (this);
     history.reset (currentValues());
+    for (auto& c : controllers)
+        c.store (-1);
 }
 
 StrataProcessor::~StrataProcessor()
@@ -55,6 +60,7 @@ void StrataProcessor::prepareToPlay (double sampleRate, int)
 {
     rate = sampleRate;
     engine.prepare ((float) sampleRate);
+    metronome.prepare (sampleRate);
     demo.reset();
     rebuildCapture();
     rebuildImpulses();
@@ -67,9 +73,40 @@ bool StrataProcessor::isBusesLayoutSupported (const BusesLayout& layouts) const
     return ok (layouts.getMainInputChannelSet()) && ok (layouts.getMainOutputChannelSet());
 }
 
-void StrataProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer&)
+void StrataProcessor::handleMidi (const juce::MidiBuffer& midi)
+{
+    for (const auto metadata : midi)
+    {
+        const auto message = metadata.getMessage();
+        if (! message.isController())
+            continue;
+        const int cc = message.getControllerNumber();
+        if (cc < 0 || cc > 127)
+            continue;
+        int learn = learnTarget.load();
+        if (learn >= 0 && learn < strata::Count && learnTarget.compare_exchange_strong (learn, -1))
+        {
+            for (auto& c : controllers)
+            {
+                int expected = learn;
+                c.compare_exchange_strong (expected, -1);
+            }
+            controllers[(size_t) cc].store (learn);
+        }
+        const int param = controllers[(size_t) cc].load();
+        if (param < 0 || param >= strata::Count)
+            continue;
+        // Hosts accept parameter changes from the audio thread; the editor follows asynchronously.
+        if (auto* p = state.getParameter (strata::defs[(size_t) param].id))
+            p->setValueNotifyingHost ((float) message.getControllerValue() / 127.0f);
+    }
+}
+
+void StrataProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midi)
 {
     juce::ScopedNoDenormals noDenormals;
+    handleMidi (midi);
+    midi.clear();
     const int n = buffer.getNumSamples();
     const int inputs = getTotalNumInputChannels();
     const int outputs = getTotalNumOutputChannels();
@@ -92,6 +129,35 @@ void StrataProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Midi
     float* outL = buffer.getWritePointer (0);
     float* outR = outputs > 1 ? buffer.getWritePointer (1) : nullptr;
     engine.process (currentValues(), inL, inR, outL, outR, n);
+
+    const bool click = clickOn.load (std::memory_order_relaxed);
+    if (click)
+    {
+        if (! clickWasOn)
+            metronome.reset();
+        double bpm = clickBpm.load();
+        std::optional<strata::Metronome::HostPosition> host;
+        if (auto* head = getPlayHead())
+            if (const auto position = head->getPosition())
+            {
+                if (const auto hostBpm = position->getBpm(); hostBpm && *hostBpm > 0)
+                {
+                    bpm = *hostBpm;
+                    lastHostBpm.store (*hostBpm);
+                }
+                if (const auto ppq = position->getPpqPosition(); ppq && position->getIsPlaying())
+                {
+                    strata::Metronome::HostPosition h;
+                    h.ppq = *ppq;
+                    h.barStart = position->getPpqPositionOfLastBarStart().orFallback (0.0);
+                    if (const auto signature = position->getTimeSignature())
+                        h.beatsPerBar = signature->numerator;
+                    host = h;
+                }
+            }
+        metronome.render (outL, outR, n, bpm, strata::db (clickDb.load()), host);
+    }
+    clickWasOn = click;
 }
 
 juce::AudioProcessorEditor* StrataProcessor::createEditor()
@@ -137,6 +203,46 @@ void StrataProcessor::recordHistory()
 {
     cancelPendingUpdate();
     history.record (currentValues());
+}
+
+int StrataProcessor::controllerFor (int param) const
+{
+    for (int cc = 0; cc < 128; ++cc)
+        if (controllers[(size_t) cc].load() == param)
+            return cc;
+    return -1;
+}
+
+void StrataProcessor::forgetMidi (int param)
+{
+    for (auto& c : controllers)
+    {
+        int expected = param;
+        c.compare_exchange_strong (expected, -1);
+    }
+}
+
+void StrataProcessor::forgetAllMidi()
+{
+    learnTarget.store (-1);
+    for (auto& c : controllers)
+        c.store (-1);
+}
+
+bool StrataProcessor::hasMidiAssignments() const
+{
+    for (const auto& c : controllers)
+        if (c.load() >= 0)
+            return true;
+    return false;
+}
+
+bool StrataProcessor::loadPreset (const void* data, int sizeInBytes)
+{
+    if (! restoreState (data, sizeInBytes, false))
+        return false;
+    recordHistory();
+    return true;
 }
 
 void StrataProcessor::applyValues (const strata::Values& values)
@@ -592,20 +698,36 @@ void StrataProcessor::getStateInformation (juce::MemoryBlock& destData)
         root.appendChild (capture, nullptr);
     }
 
+    juce::ValueTree midi (midiType);
+    for (int cc = 0; cc < 128; ++cc)
+        if (const int param = controllers[(size_t) cc].load(); param >= 0 && param < strata::Count)
+        {
+            juce::ValueTree node (controllerType);
+            node.setProperty ("cc", cc, nullptr);
+            node.setProperty ("param", strata::defs[(size_t) param].id, nullptr);
+            midi.appendChild (node, nullptr);
+        }
+    root.appendChild (midi, nullptr);
+
+    juce::ValueTree click (metronomeType);
+    click.setProperty ("bpm", clickBpm.load(), nullptr);
+    click.setProperty ("level", clickDb.load(), nullptr);
+    root.appendChild (click, nullptr);
+
     if (auto xml = root.createXml())
         copyXmlToBinary (*xml, destData);
 }
 
 void StrataProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    if (restoreState (data, sizeInBytes))
+    if (restoreState (data, sizeInBytes, true))
     {
         cancelPendingUpdate();
         history.reset (currentValues()); // a loaded project starts without undo steps
     }
 }
 
-bool StrataProcessor::restoreState (const void* data, int sizeInBytes)
+bool StrataProcessor::restoreState (const void* data, int sizeInBytes, bool project)
 {
     if (data == nullptr || sizeInBytes <= 0)
         return false;
@@ -663,7 +785,29 @@ bool StrataProcessor::restoreState (const void* data, int sizeInBytes)
         s.name = node.getProperty ("name").toString();
     }
 
+    // MIDI assignments (projects only). Unknown parameter ids are skipped.
+    std::array<int, 128> midiMap;
+    midiMap.fill (-1);
+    for (const auto& node : root.getChildWithName (midiType))
+    {
+        const int cc = (int) node.getProperty ("cc", -1);
+        const auto id = node.getProperty ("param").toString();
+        for (int i = 0; i < strata::Count && cc >= 0 && cc < 128; ++i)
+            if (id == strata::defs[(size_t) i].id)
+                midiMap[(size_t) cc] = i;
+    }
+
     state.replaceState (params);
+    if (project)
+    {
+        for (int cc = 0; cc < 128; ++cc)
+            controllers[(size_t) cc].store (midiMap[(size_t) cc]);
+        const auto click = root.getChildWithName (metronomeType);
+        const double bpm = click.isValid() ? (double) click.getProperty ("bpm", 120.0) : 120.0;
+        const float level = click.isValid() ? (float) click.getProperty ("level", -12.0) : -12.0f;
+        setMetronomeTempo (std::isfinite (bpm) ? bpm : 120.0);
+        setMetronomeLevel (std::isfinite (level) ? level : -12.0f);
+    }
     {
         const juce::ScopedLock lock (impulseWriteLock);
         impulses.publish (ir);

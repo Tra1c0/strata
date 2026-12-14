@@ -3,6 +3,7 @@
 #include "amp/AmpSlot.h"
 #include "core/Engine.h"
 #include "core/History.h"
+#include "core/Metronome.h"
 #include "plugin/DemoLoop.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
@@ -25,7 +26,7 @@ public:
     bool hasEditor() const override { return true; }
 
     const juce::String getName() const override { return "Strata"; }
-    bool acceptsMidi() const override { return false; }
+    bool acceptsMidi() const override { return true; }
     bool producesMidi() const override { return false; }
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 35.0; }
@@ -118,6 +119,29 @@ public:
     // Records the current values as a step (called after edits without host gestures).
     void recordHistory();
 
+    // MIDI learn: the next controller (CC) that arrives controls `param`. One CC per parameter,
+    // one parameter per CC. Assignments belong to the project, not to presets or A/B.
+    void startMidiLearn (int param) { learnTarget.store (param); }
+    void cancelMidiLearn() { learnTarget.store (-1); }
+    int midiLearnTarget() const { return learnTarget.load(); }
+    int controllerFor (int param) const; // -1 if none
+    void forgetMidi (int param);
+    void forgetAllMidi();
+    bool hasMidiAssignments() const;
+
+    // Metronome (practice click after the chain). It follows the host's tempo and beats when the
+    // host provides them, otherwise its own tempo. Tempo and level belong to the project. Any thread.
+    void setMetronome (bool on) { clickOn.store (on); }
+    bool metronomeOn() const { return clickOn.load(); }
+    void setMetronomeTempo (double bpm) { clickBpm.store (juce::jlimit (30.0, 300.0, bpm)); }
+    double metronomeTempo() const { return clickBpm.load(); }
+    void setMetronomeLevel (float decibels) { clickDb.store (juce::jlimit (-40.0f, 0.0f, decibels)); }
+    float metronomeLevel() const { return clickDb.load(); }
+    double hostTempo() const { return lastHostBpm.load(); } // 0 if the host gives none
+
+    // Loads a preset file's data: like a project, but keeps the MIDI assignments and adds an undo step.
+    bool loadPreset (const void* data, int sizeInBytes);
+
     // Standalone only: replaces the guitar input with the built-in demo phrase.
     void setDemoLoop (bool on) { demoActive.store (on); }
     bool demoLoop() const { return demoActive.load(); }
@@ -133,7 +157,9 @@ private:
     void rebuildImpulses();
     bool buildImpulse (int slot); // posts the stored impulse of `slot` for the engine rate
     void reportLatency (int samples);
-    bool restoreState (const void* data, int sizeInBytes);
+    // `project`: also MIDI assignments and metronome settings (not for presets and A/B).
+    bool restoreState (const void* data, int sizeInBytes, bool project = false);
+    void handleMidi (const juce::MidiBuffer&);
 
     juce::AudioProcessorValueTreeState state;
     std::array<std::atomic<float>*, strata::Count> raw {};
@@ -150,6 +176,13 @@ private:
     int slotIndex = 0;
     std::atomic<double> rate { 48000.0 };
     strata::History history;
+    std::array<std::atomic<int>, 128> controllers; // CC -> parameter, -1 = none
+    std::atomic<int> learnTarget { -1 };
+    strata::Metronome metronome;
+    std::atomic<bool> clickOn { false };
+    bool clickWasOn = false;
+    std::atomic<double> clickBpm { 120.0 }, lastHostBpm { 0.0 };
+    std::atomic<float> clickDb { -12.0f };
     bool applyingHistory = false;
 
     struct StoredImpulse

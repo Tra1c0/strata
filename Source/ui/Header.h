@@ -58,7 +58,10 @@ public:
 
     std::function<void (bool)> onTunerChanged;
 
+    void mouseDown (const juce::MouseEvent&) override; // right-click on CLICK
+
 private:
+    void showClickMenu();
     void loadPreset();
     void savePreset();
     bool audioRunning() const;
@@ -67,7 +70,7 @@ private:
     PresetBar presets;
     IconButton load { "Load preset", IconButton::Symbol::Folder }, save { "Save preset", IconButton::Symbol::Disk },
                undo { "Undo (Ctrl+Z)", IconButton::Symbol::Undo }, redo { "Redo (Ctrl+Y)", IconButton::Symbol::Redo };
-    FaceButton tuner { "TUNER" }, audio { "    AUDIO SET" }, bypass { "BYPASS" };
+    FaceButton tuner { "TUNER" }, click { "CLICK" }, audio { "   AUDIO SET" }, bypass { "BYPASS" };
     std::unique_ptr<juce::FileChooser> chooser;
     bool standalone = false;
 };

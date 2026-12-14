@@ -47,7 +47,7 @@ private:
     StrataProcessor& processor;
     Bindings& bindings;
     StageBackdrop backdrop;
-    juce::ToggleButton power;
+    PowerSwitch power;
     juce::ComboBox selector, targetSelector;
     std::vector<std::unique_ptr<Knob>> knobs;
     std::vector<std::unique_ptr<Fader>> faders;

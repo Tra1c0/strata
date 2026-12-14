@@ -77,12 +77,19 @@ void Footer::updateCompareButtons()
 void Footer::setTunerVisible (bool shown)
 {
     tunerShown = shown;
-    for (auto* button : { &a, &b, &copy })
-        button->setVisible (! shown);
-    transpose.setVisible (! shown);
-    if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
-        demo.setVisible (! shown);
     note.clear();
+    updateGroupVisibility();
+}
+
+void Footer::updateGroupVisibility()
+{
+    // The tuner read-out and the MIDI learn prompt take the place of the group.
+    const bool group = ! tunerShown && learning < 0;
+    for (auto* button : { &a, &b, &copy })
+        button->setVisible (group);
+    transpose.setVisible (group);
+    if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
+        demo.setVisible (group);
     repaint();
 }
 
@@ -114,6 +121,11 @@ void Footer::refresh()
             note = text;
             repaint (418, 0, 283, getHeight());
         }
+    }
+    if (const int target = processor.midiLearnTarget(); target != learning)
+    {
+        learning = target;
+        updateGroupVisibility();
     }
     updateCompareButtons();
     const float inTrim = bindings.value (Input), outTrim = bindings.value (Output);
@@ -153,6 +165,16 @@ void Footer::paint (juce::Graphics& g)
             g.fillRect ((float) x + (float) k * meterWidth / 36.0f, (float) meterY, 1.3f, 6.0f);
     }
 
+    if (learning >= 0 && ! tunerShown)
+    {
+        g.setFont (theme::font (theme::labelSize, true));
+        g.setColour (theme::ember);
+        g.drawText ("MIDI LEARN", 400, 14, 320, 20, juce::Justification::centred);
+        g.setFont (theme::font (theme::noteSize));
+        g.setColour (theme::pale);
+        g.drawText (juce::String ("Move a controller for ") + defs[(size_t) learning].name, 400, 36, 320, 24,
+                    juce::Justification::centred, true);
+    }
     if (tunerShown)
     {
         g.setFont (theme::font (theme::tunerSize, true));
