@@ -6,6 +6,7 @@
 #include "fx1/Biquad.h"
 #include "legacy/LegacyModules.h"
 
+#include <array>
 #include <atomic>
 
 namespace strata::amp
@@ -36,7 +37,7 @@ public:
     // Any thread: fade the current capture out; capture mode then passes the signal unchanged.
     void unload() { unloadRequests.fetch_add (1, std::memory_order_release); }
 
-    // Audio thread: the capture now playing in capture mode contains a cabinet.
+    // Audio thread: the capture now playing in capture mode contains a cabinet (false while the amp is off).
     bool cabIncluded (const Values& v) const;
 
     // The capture now playing (audio thread), or nullptr.
@@ -45,6 +46,10 @@ public:
 private:
     void adopt();
     float toneTick (float x);
+    // Writes the input to the dry delay line and returns it delayed by the playing capture's latency, so
+    // switching the amp off neither moves the signal in time nor changes the latency the host was told.
+    void delayDry (const float* l, const float* r, float* dl, float* dr, int n);
+    int latency() const;
 
     legacy::LegacyAmp legacyAmp;
     Handoff<Capture> handoff;
@@ -55,6 +60,12 @@ private:
     unsigned unloadsSeen = 0;
     int fadePos = 0, fadeLen = 960;
     float sr = 48000, gain = 1, master = 1;
+    // Weight of the amp (power switch) in capture mode, faded over fadeLen samples.
+    float head = 1;
+    bool snapHead = true; // after prepare(): take the switch position without a fade
+    static constexpr int DelaySize = 8192; // power of two, longer than any capture latency
+    std::array<std::array<float, DelaySize>, 2> dryLine {};
+    int dryPos = 0;
     fx1::Biquad bass, mid, treble, presence;
 };
 } // namespace strata::amp

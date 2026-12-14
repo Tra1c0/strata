@@ -22,6 +22,10 @@ void AmpSlot::prepare (float sampleRate)
     delete old;
     old = nullptr;
     fading = false;
+    for (auto& line : dryLine)
+        line.fill (0.0f);
+    dryPos = 0;
+    snapHead = true;
     // A capture built for another rate would play at the wrong pitch; the processor posts a new one.
     if (current != nullptr && std::abs (current->hostRate() - (double) sr) > 0.5)
     {
@@ -43,7 +47,26 @@ void AmpSlot::configure (const Values& v)
 
 bool AmpSlot::cabIncluded (const Values& v) const
 {
-    return (int) v[Model] == CaptureModel && current != nullptr && current->info().cabIncluded;
+    return (int) v[Model] == CaptureModel && v[Head] >= 0.5f && current != nullptr && current->info().cabIncluded;
+}
+
+int AmpSlot::latency() const
+{
+    return current != nullptr ? std::clamp (current->latency(), 0, DelaySize - 1) : 0;
+}
+
+void AmpSlot::delayDry (const float* l, const float* r, float* dl, float* dr, int n)
+{
+    const int lag = latency();
+    for (int i = 0; i < n; ++i)
+    {
+        dryLine[0][(size_t) dryPos] = l[i];
+        dryLine[1][(size_t) dryPos] = r[i];
+        const auto at = (size_t) ((dryPos - lag) & (DelaySize - 1));
+        dl[i] = dryLine[0][at];
+        dr[i] = dryLine[1][at];
+        dryPos = (dryPos + 1) & (DelaySize - 1);
+    }
 }
 
 void AmpSlot::adopt()
@@ -85,16 +108,22 @@ float AmpSlot::toneTick (float x)
 void AmpSlot::processBlock (float* left, float* right, const float* detector, const ChunkPlan& plan)
 {
     adopt();
-    bool steady = current != nullptr && ! fading;
+    // Whole-block path: a steadily playing capture with the amp switch settled on or off. The capture runs
+    // in both cases, so its state is current when the amp is switched on again.
+    const float settled = head;
+    bool steady = current != nullptr && ! fading && ! snapHead && (settled == 0.0f || settled == 1.0f);
     for (int k = 0; k < plan.count && steady; ++k)
-        steady = (int) (*plan.values[k])[Model] == CaptureModel;
+    {
+        const auto& vk = *plan.values[k];
+        steady = (int) vk[Model] == CaptureModel && (vk[Head] >= 0.5f ? 1.0f : 0.0f) == settled;
+    }
     if (! steady)
     {
         Module::processBlock (left, right, detector, plan);
         return;
     }
     // Pass 1: input gain per chunk (as configure() would set it), then the capture over the whole block.
-    float x[BlockSize], wet[BlockSize];
+    float x[BlockSize], wet[BlockSize], dl[BlockSize], dr[BlockSize];
     float g = gain;
     int total = 0;
     for (int k = 0; k < plan.count; ++k)
@@ -104,6 +133,7 @@ void AmpSlot::processBlock (float* left, float* right, const float* detector, co
         for (int end = total + plan.len[k]; total < end; ++total)
             x[total] = left[total] * g;
     }
+    delayDry (left, right, dl, dr, total);
     current->process (x, wet, total);
     // Pass 2: tone stack and master per chunk, with that chunk's coefficients.
     for (int k = 0, i = 0; k < plan.count; ++k)
@@ -112,8 +142,9 @@ void AmpSlot::processBlock (float* left, float* right, const float* detector, co
             configure (*plan.values[k]);
         for (int end = i + plan.len[k]; i < end; ++i)
         {
-            left[i] = toneTick (wet[i]) * master;
-            right[i] = left[i];
+            const float y = toneTick (wet[i]) * master;
+            left[i] = settled > 0.0f ? y : dl[i];
+            right[i] = settled > 0.0f ? y : dr[i];
         }
     }
 }
@@ -121,6 +152,18 @@ void AmpSlot::processBlock (float* left, float* right, const float* detector, co
 void AmpSlot::process (Chunk& chunk, const Values& v)
 {
     adopt();
+    const int n = chunk.n;
+    float* l = chunk.ch[0];
+    float* r = chunk.ch[1];
+    float dl[ChunkSize], dr[ChunkSize];
+    delayDry (l, r, dl, dr, n);
+    const float target = v[Head] >= 0.5f ? 1.0f : 0.0f;
+    if (snapHead)
+    {
+        head = target;
+        snapHead = false;
+    }
+
     if ((int) v[Model] != CaptureModel)
     {
         // Captures keep arriving while a prototype amp plays; no crossfade is audible here.
@@ -130,23 +173,22 @@ void AmpSlot::process (Chunk& chunk, const Values& v)
             handoff.retire (old);
             old = nullptr;
         }
+        head = target; // the prototype amps follow the switch themselves
         legacyAmp.process (chunk, v);
         return;
     }
 
-    const int n = chunk.n;
-    float* io = chunk.ch[0];
     if (current == nullptr && ! fading)
     {
-        std::copy (io, io + n, chunk.ch[1]); // no capture: the signal passes unchanged
-        return;
+        head = target;
+        return; // no capture: both channels pass unchanged
     }
 
-    // Weights of the dry signal and of the (crossfaded) capture output, per sample.
-    float x[ChunkSize], wet[ChunkSize], before[ChunkSize], dry[ChunkSize], wetWeight[ChunkSize];
+    // Weights of the (crossfaded) capture output against the dry signal, per sample.
+    float x[ChunkSize], wet[ChunkSize], before[ChunkSize], wetWeight[ChunkSize];
     for (int i = 0; i < n; ++i)
     {
-        x[i] = io[i] * gain;
+        x[i] = l[i] * gain;
         wetWeight[i] = 1;
     }
     if (current != nullptr)
@@ -181,12 +223,15 @@ void AmpSlot::process (Chunk& chunk, const Values& v)
             old = nullptr;
         }
     }
+    // The amp switch fades between the capture (mono on both sides) and the dry stereo input.
+    const float step = 1.0f / (float) fadeLen;
     for (int i = 0; i < n; ++i)
     {
-        dry[i] = io[i];
+        head = target > head ? std::min (target, head + step) : std::max (target, head - step);
         const float y = toneTick (wet[i]) * master;
-        io[i] = dry[i] + (y - dry[i]) * wetWeight[i];
-        chunk.ch[1][i] = io[i];
+        const float w = wetWeight[i] * head;
+        l[i] = dl[i] + (y - dl[i]) * w;
+        r[i] = dr[i] + (y - dr[i]) * w;
     }
 }
 } // namespace strata::amp

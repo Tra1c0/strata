@@ -346,3 +346,208 @@ TEST_CASE ("a capture renders the same in whole blocks and in 16-sample chunks",
         REQUIRE (10 * std::log10 (e / p + 1e-30) < -80);
     }
 }
+
+// ------------------------------------------------------------------ amp switch in capture mode (P0)
+namespace
+{
+struct Stereo
+{
+    std::vector<float> l, r;
+};
+
+// Two clearly different channels: noise on the left, a 220 Hz tone on the right.
+Stereo stereoInput (int n)
+{
+    Stereo s { noiseSignal (n, 0.08f), std::vector<float> ((size_t) n) };
+    for (int i = 0; i < n; ++i)
+        s.r[(size_t) i] = 0.12f * (float) std::sin (2 * M_PI * 220.0 * i / 48000.0);
+    return s;
+}
+
+// Runs the slot over both channels in host blocks of `block` samples, through processBlock with the
+// engine's 16-sample grid (block <= BlockSize), or chunk by chunk when block == 0.
+template <class F>
+Stereo runStereo (amp::AmpSlot& slot, const Stereo& in, int block, F values)
+{
+    Stereo out = in;
+    const int n = (int) in.l.size();
+    std::vector<float> detector ((size_t) BlockSize, 0.0f);
+    std::vector<Values> snapshots (ChunkPlan::maxChunks);
+    for (int pos = 0; pos < n;)
+    {
+        const int len = std::min (block == 0 ? ChunkSize : block, n - pos);
+        ChunkPlan plan;
+        for (int done = 0; done < len;)
+        {
+            const int k = plan.count++;
+            const int part = std::min (ChunkSize, len - done);
+            snapshots[(size_t) k] = values (pos + done);
+            plan.values[k] = &snapshots[(size_t) k];
+            plan.reconfigure[k] = true;
+            plan.len[k] = part;
+            done += part;
+        }
+        slot.processBlock (out.l.data() + pos, out.r.data() + pos, detector.data(), plan);
+        pos += len;
+    }
+    return out;
+}
+
+Stereo runStereo (amp::AmpSlot& slot, const Stereo& in, int block, const Values& v)
+{
+    return runStereo (slot, in, block, [&] (int) { return v; });
+}
+
+// The input delayed by `latency` samples (zeros before).
+std::vector<float> delayed (const std::vector<float>& x, int latency)
+{
+    std::vector<float> y (x.size(), 0.0f);
+    for (size_t i = (size_t) latency; i < x.size(); ++i)
+        y[i] = x[i - (size_t) latency];
+    return y;
+}
+
+bool sameAfter (const std::vector<float>& a, const std::vector<float>& b, size_t from)
+{
+    return std::equal (a.begin() + (long) from, a.end(), b.begin() + (long) from);
+}
+} // namespace
+
+TEST_CASE ("amp switched off passes both channels dry while a capture is loaded", "[amp][head]")
+{
+    for (int block : { 0, 32, 64, 128, 256 })
+    {
+        INFO ("block " << block);
+        amp::AmpSlot slot;
+        slot.prepare (48000);
+        slot.captures().post (example ("wavenet.nam"));
+        auto v = flatCapture();
+        v[Head] = 0;
+        const auto in = stereoInput (9600);
+        const auto out = runStereo (slot, in, block, v);
+        REQUIRE (slot.playing() != nullptr);
+        REQUIRE (sameAfter (out.l, in.l, 2400)); // after the capture's fade-in
+        REQUIRE (sameAfter (out.r, in.r, 2400));
+    }
+}
+
+TEST_CASE ("without a capture both channels pass unchanged", "[amp][head]")
+{
+    amp::AmpSlot slot;
+    slot.prepare (48000);
+    const auto in = stereoInput (960);
+    const auto out = runStereo (slot, in, 128, flatCapture());
+    REQUIRE (out.l == in.l);
+    REQUIRE (out.r == in.r);
+}
+
+TEST_CASE ("amp off keeps the capture's latency at other host rates", "[amp][head]")
+{
+    for (double rate : { 44100.0, 48000.0, 96000.0 })
+        for (int block : { 32, 64, 128, 256 })
+        {
+            INFO ("rate " << rate << ", block " << block);
+            amp::AmpSlot slot;
+            slot.prepare ((float) rate);
+            auto c = example ("wavenet.nam", rate);
+            const int latency = c->latency();
+            if (rate != 48000.0)
+                REQUIRE (latency > 0);
+            slot.captures().post (std::move (c));
+            auto v = flatCapture();
+            v[Head] = 0;
+            const auto in = stereoInput (12000);
+            const auto out = runStereo (slot, in, block, v);
+            // Amp off must not change the plugin's latency: the dry signal is delayed like the capture.
+            REQUIRE (sameAfter (out.l, delayed (in.l, latency), 4000));
+            REQUIRE (sameAfter (out.r, delayed (in.r, latency), 4000));
+        }
+}
+
+TEST_CASE ("switching the amp off and on in capture mode is smooth and exact", "[amp][head]")
+{
+    std::vector<float> tone (48000);
+    for (size_t i = 0; i < tone.size(); ++i)
+        tone[i] = 0.1f * (float) std::sin (2 * M_PI * 110.0 * (double) i / 48000.0);
+    const Stereo in { tone, tone };
+
+    auto steadyStep = [&] (float head)
+    {
+        amp::AmpSlot s;
+        s.prepare (48000);
+        s.captures().post (example ("wavenet.nam"));
+        auto v = flatCapture();
+        v[Head] = head;
+        return maxStep (runStereo (s, in, 128, v).l, 4000);
+    };
+    const float limit = 2 * std::max (steadyStep (1), steadyStep (0));
+
+    for (int block : { 0, 128 })
+    {
+        INFO ("block " << block);
+        amp::AmpSlot slot;
+        slot.prepare (48000);
+        slot.captures().post (example ("wavenet.nam"));
+        auto on = flatCapture(), off = on;
+        off[Head] = 0;
+        const auto out = runStereo (slot, in, block, [&] (int i) { return i >= 16000 && i < 32000 ? off : on; });
+        REQUIRE (maxStep (out.l, 4000) <= limit);
+        REQUIRE (maxStep (out.r, 4000) <= limit);
+        // Once the switch has faded, amp off is exactly dry and amp on is exactly the capture again.
+        REQUIRE (std::equal (out.l.begin() + 20000, out.l.begin() + 32000, in.l.begin() + 20000));
+        amp::AmpSlot ref;
+        ref.prepare (48000);
+        ref.captures().post (example ("wavenet.nam"));
+        const auto expected = runStereo (ref, in, block, on);
+        REQUIRE (std::equal (out.l.begin() + 36000, out.l.end(), expected.l.begin() + 36000));
+    }
+}
+
+TEST_CASE ("a capture changed while the amp is off plays when it is switched on", "[amp][head]")
+{
+    amp::AmpSlot slot;
+    slot.prepare (48000);
+    slot.captures().post (example ("wavenet.nam"));
+    auto on = flatCapture(), off = on;
+    off[Head] = 0;
+    auto second = example ("lstm.nam");
+    const auto in = stereoInput (24000);
+    const auto out = runStereo (slot, in, 128, [&] (int i)
+    {
+        if (i == 6016)
+            slot.captures().post (std::move (second));
+        return i < 12032 ? off : on;
+    });
+    REQUIRE (slot.playing() != nullptr);
+    REQUIRE (slot.playing()->info().name == "Test LSTM");
+    REQUIRE (sameAfter (std::vector<float> (out.l.begin(), out.l.begin() + 12000),
+                        std::vector<float> (in.l.begin(), in.l.begin() + 12000), 9000)); // still dry
+    REQUIRE (! std::equal (out.l.begin() + 16000, out.l.end(), in.l.begin() + 16000)); // the new capture plays
+    for (float x : out.l)
+        REQUIRE (std::isfinite (x));
+}
+
+TEST_CASE ("amp off with a full-rig capture keeps the cab", "[amp][head]")
+{
+    auto text = readExample ("lstm.nam");
+    const auto at = text.find ("\"gear_type\": \"amp\"");
+    REQUIRE (at != std::string::npos);
+    text.replace (at, 18, "\"gear_type\": \"full-rig\"");
+
+    auto render = [&] (float cabinet)
+    {
+        TestRig rig;
+        rig.engine.prepare (48000);
+        rig.engine.amp().captures().post (capture (text));
+        auto v = flatCapture();
+        v[Head] = 0;
+        v[Cabinet] = cabinet;
+        const auto in = noiseSignal (4864);
+        std::vector<float> l (in.size()), r (in.size());
+        for (size_t i = 0; i < in.size(); i += 128)
+            rig.engine.process (v, in.data() + i, nullptr, l.data() + i, r.data() + i, 128);
+        return l;
+    };
+    // No amp, so no cabinet from the capture: the cab stage plays and its model matters.
+    REQUIRE (render (0) != render (1));
+}
