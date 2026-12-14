@@ -21,7 +21,7 @@ void StringRefresh::prepare (double sampleRate)
 
 void StringRefresh::set (float a, float noiseFloorDb)
 {
-    amount = std::clamp (a, 0.0f, 1.0f);
+    amount = std::clamp (a, 0.0f, 2.0f); // 2 restores the lost treble fully (up to maxBoostDb)
     gateLevel = std::pow (10.0f, (noiseFloorDb + 10.0f) / 10.0f); // power, 10 dB above the floor
 }
 

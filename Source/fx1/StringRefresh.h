@@ -6,11 +6,11 @@ namespace strata::fx1
 {
 // Old strings lose their treble faster than new ones. During the decay of a note this lifts the
 // band above 2.5 kHz back towards the treble share the note had 40 ms after its attack (after the
-// pick noise), at most +9 dB and only well above the noise floor. amount 0 leaves the signal untouched.
+// pick noise), at most +15 dB and only well above the noise floor. amount 0 ... 2; 0 leaves the signal untouched.
 class StringRefresh
 {
 public:
-    static constexpr float maxBoostDb = 9.0f;
+    static constexpr float maxBoostDb = 15.0f;
 
     void prepare (double sampleRate);
     void set (float amount, float noiseFloorDb = -70.0f);

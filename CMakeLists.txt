@@ -33,6 +33,7 @@ add_library(strata_core STATIC
     "${CMAKE_CURRENT_BINARY_DIR}/generated/FactoryProfiles.cpp")
 
 target_include_directories(strata_core PUBLIC Source)
+set_target_properties(strata_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 target_link_libraries(strata_core PRIVATE nlohmann_json::nlohmann_json PUBLIC "$<LINK_LIBRARY:WHOLE_ARCHIVE,strata_nam>" strata_fftconv)
 target_compile_features(strata_core PUBLIC cxx_std_20)
 if (MSVC)

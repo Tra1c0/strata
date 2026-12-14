@@ -4,6 +4,18 @@
 
 namespace strata::fx1
 {
+namespace
+{
+// Knob law of Pick, Compression, String refresh and Neural layer: linear up to 50 % (1 at 50 %),
+// then steeper, so the upper half reaches four times the 50 % amount. Behind a high-gain amp
+// the lower range alone was barely audible (docs/Phase-2-Bericht.md, "Reglerwirkung").
+float knob (float percent)
+{
+    const float x = std::clamp (percent, 0.0f, 100.0f) / 50.0f;
+    return x <= 1.0f ? x : 1.0f + 3.0f * (x - 1.0f);
+}
+} // namespace
+
 float DiEnhancer::Chain::run (float x)
 {
     if (! tight.isIdentity()) x = tight.tick (x);
@@ -68,8 +80,8 @@ void DiEnhancer::design (int slot, int src, int tgt, const Values& v)
         if (v[Body] != 0) c->body.peak (240.0, 0.77, v[Body], sr);
         else c->body.identity();
         c->level = db ((to.pickup.levelDb - from.pickup.levelDb) * match);
-        c->dynamics.set (std::min (1.0f, to.comp * v[Comp] / 50.0f), std::min (1.0f, to.pick * v[Pick] / 50.0f));
-        c->refresh.set (v[Refresh] * 0.01f);
+        c->dynamics.set (to.comp * knob (v[Comp]), to.pick * knob (v[Pick]));
+        c->refresh.set (knob (v[Refresh]) * 0.5f);
     }
 }
 
@@ -105,7 +117,7 @@ void DiEnhancer::configure (const Values& v)
 void DiEnhancer::process (Chunk& chunk, const Values& v)
 {
     const float wet = v[Blend] * 0.01f * v[Enhance];
-    const float detail = v[Neural] * 0.012f;
+    const float detail = knob (v[Neural]) * 0.6f;
     for (int i = 0; i < chunk.n; ++i)
     {
         const float fade = fadeLeft > 0 ? 1.0f - (float) fadeLeft / (float) fadeLength : 1.0f;

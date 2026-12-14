@@ -23,9 +23,9 @@ void Dynamics::prepare (double sampleRate)
 
 void Dynamics::set (float c, float p)
 {
-    comp = std::clamp (c, 0.0f, 1.0f);
-    pick = std::clamp (p, 0.0f, 1.0f);
-    ratio = 1.0f + 5.0f * comp;
+    comp = std::clamp (c, 0.0f, 4.0f);
+    pick = std::clamp (p, 0.0f, 4.0f);
+    ratio = 1.0f + 5.0f * comp; // up to 21:1 at the top of the knob
     threshold = std::pow (10.0f, -28.0f / 20.0f);
     // partial make-up so the enhanced DI stays near the input level
     makeup = std::pow (10.0f, 28.0f * (1.0f - 1.0f / ratio) * 0.5f / 20.0f);

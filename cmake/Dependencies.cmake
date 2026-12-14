@@ -74,3 +74,6 @@ if (MSVC)
 else()
     target_compile_options(strata_fftconv PRIVATE -w)
 endif()
+
+# The static libraries end up in the VST3 shared object; Linux needs position-independent code for that.
+set_target_properties(strata_nam strata_fftconv PROPERTIES POSITION_INDEPENDENT_CODE ON)

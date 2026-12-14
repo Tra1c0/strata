@@ -67,6 +67,25 @@ Befund: Echtes Spiel bestätigt das Demo-Riff. Hinter High-Gain bleibt vom Ziel-
 weniger als 1 dB übrig. Dieselben Renderings mit 16er-, 128er- und 4096er-Blöcken sind bitgleich; kein
 Ausgang clippt oder enthält NaN. Gerendert mit `strata-render --capture <datei.nam>` (neu in diesem Schritt).
 
+**Reglerwirkung** (Lewins Rückmeldung: „Regler ändern nicht so stark, wie sie sollten“). Echtes DI, 15 s,
+Preset 1, jeder Regler von Minimum bis Maximum, größte Klangfarbenänderung in Terzbändern (pegelbereinigt):
+
+| Regler | Prototyp-Amp | A1-Capture | Bemerkung |
+|---|---|---|---|
+| Amp Gain / Bass / Mid / Treble / Presence | 7–12 dB | 8–16 dB | stark |
+| EQ-Bänder | 18–20 dB | 18–20 dB | stark |
+| Cab Low Cut / High Cut / Mic Edge | 8–22 dB | 8–22 dB | stark |
+| FX1 Body / Tightness | 2–5 dB | 2–5 dB | hörbar |
+| FX1 Match, Pick, Compression, Refresh, Neural | 0,1–0,8 dB | 0,2–1,0 dB | kaum hörbar |
+| Pedal Tone (Boost an) | 0,3 dB | – | Prototyp-Pedal, ersetzt in Phase 3 |
+
+Änderung: Pick, Compression, String Refresh und Neural Layer reichen in der oberen Reglerhälfte jetzt bis zum
+Vierfachen des 50-%-Werts (bis 50 % unverändert), String Refresh hebt bis +15 dB statt +9 dB an.
+DI solo, 0 → 100 %: Pick 2,0 → 3,7 dB, Refresh 2,7 → 5,7 dB, Neural 5,5 → 7,8 dB.
+Hinter dem High-Gain-Capture bleibt es bei höchstens 1 dB: Das Capture verdichtet die Dynamik des Signals
+auf 1,6 dB (95.- zu 50.-Perzentil der 10-ms-Hüllkurve), danach ist von Unterschieden vor dem Amp fast nichts
+übrig. Das ist bei echten High-Gain-Amps genauso; FX1 wirkt deutlich bei wenig Gain, DI solo und auf Clean.
+
 **Rechenzeit** (10 s Audio, eine CPU des Containers):
 
 | Capture | 16er-Häppchen | 128er-Blöcke | Mehraufwand | Last |

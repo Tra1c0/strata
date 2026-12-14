@@ -3,7 +3,7 @@
 namespace strata::fx1
 {
 // Compression (evens out notes) and pick shaping (emphasises the attack above 1.5 kHz).
-// comp and pick are 0 ... 1; both 0 leave the signal untouched.
+// comp and pick are 0 ... 4 (1 = the profile value at 50 %); both 0 leave the signal untouched.
 class Dynamics
 {
 public:
