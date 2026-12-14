@@ -25,6 +25,9 @@ CabSlot::~CabSlot()
 void CabSlot::prepare (float sampleRate)
 {
     sr = sampleRate;
+    for (int i = 0; i < 3; ++i) bank[i].prepare (i, sr);
+    for (auto& slot : slots)
+        for (auto& mic : slot.mic) mic.prepare (sr);
     fadeLen = std::max (1, (int) std::lround (CrossfadeSeconds * sr));
     for (int c = 0; c < 2; ++c)
     {
@@ -69,8 +72,18 @@ void CabSlot::begin (const Values& target)
             continue;
         }
         const uint64_t id = irs.published();
-        if (s.loadedModel == idx && (! legacyUser || s.token == id))
+        const bool modern = idx != UserImpulse && target[CabGen2] >= .5f;
+        if (s.loadedModel == idx && s.modern == modern && (! legacyUser || s.token == id))
             continue;
+        s.modern = modern;
+        if (modern)
+        {
+            const auto& ir = bank[idx];
+            for (auto& f : s.fir) f.load (ir.ir.data(), ir.length, 1.f, false);
+            s.loadedModel = idx;
+            s.firLoaded = true;
+            continue;
+        }
         if (legacyUser && ! irs.claim (id))
             continue;
         const float* curves[] = { legacy::cabinets::GrindAmp, legacy::cabinets::FireAmp, legacy::cabinets::LeadAmp };
@@ -130,6 +143,7 @@ void CabSlot::configure (const Values& v)
         lp[c].low (v[HighCut], sr, .64f);
         focus[c].set (4120, 1, 3 - v[Focus] * .1f, sr);
     }
+    micEdge = .01f * v[Focus];
     cabGain = db (v[CabLevel]);
     const Param on[2] = { CabAOn, CabBOn }, level[2] = { CabALevel, CabBLevel }, pan[2] = { CabAPan, CabBPan },
                 phase[2] = { CabAPhase, CabBPhase };
@@ -162,7 +176,10 @@ void CabSlot::render (Slot& s, int model, int channel, const float* in, float* o
         s.current->process (channel, in, wet, n);
     else if (s.firLoaded)
         for (int i = 0; i < n; ++i)
-            wet[i] = s.fir[channel].tick (in[i]);
+        {
+            const float x = s.fir[channel].tick (in[i]);
+            wet[i] = s.modern && ! user ? s.mic[channel].tick (x, micEdge) : x;
+        }
     else
         std::fill (wet, wet + n, 0.f);
 

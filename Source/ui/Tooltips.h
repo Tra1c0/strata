@@ -35,7 +35,12 @@ inline const char* tooltipFor (int param)
         case Gain: return "Preamp drive.";
         case Bass: case Mid: case Treble: return "Tone stack.";
         case Presence: return "Upper treble of the power stage.";
-        case Master: return "Amp level after the power stage.";
+        case AmpResonance: return "Adjust the power-stage resonance in Gen 2. With other amps, shape 96 Hz before the cabinet.";
+        case CabGen2: return "Use the modelled G2 cabinet responses and cone-to-edge microphone path for factory slots. User IRs keep their own response.";
+        case AmpGen2: return "Switch the built-in amp to the second generation. Capture uses the selected NAM model.";
+        case AmpDamping: return "Reduces sustained low end before distortion. Raise for tighter palm mutes, lower for more weight.";
+        case AmpImpact: return "Accents pick attacks after distortion. Leave output headroom. Reduce if the pick gets too sharp.";
+        case Master: return "Drives the power stage in Gen 2. Sets amp level on the original models and captures.";
         case Cabinet: return "Speaker cabinet, or your own impulse (User IR).";
         case LowCut: return "Removes rumble below this frequency.";
         case HighCut: return "Removes fizz above this frequency.";

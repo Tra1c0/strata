@@ -729,3 +729,88 @@ TEST_CASE ("switching the amp with a full-rig capture fades the cab in and out",
     const float amponly = maxStep (render ([] (size_t) { return 1.0f; }, 1), 4000);
     REQUIRE (maxStep (l, 4000) <= 2 * std::max (on, amponly));
 }
+
+TEST_CASE ("Gen 2 controls cannot leak into a bypassed NAM or bypass the cabinet twice", "[amp][head][gen2]")
+{
+    const auto guitar = noiseSignal (16384, .04f);
+    for (int cab : { 1, 2 })
+    {
+        std::vector<float> outputs[2];
+        for (int on : { 0, 1 })
+        {
+            TestRig rig;
+            rig.engine.prepare (48000);
+            rig.engine.amp().captures().post (example ("wavenet.nam"));
+            rig.engine.amp().setCabOverride (cab);
+            auto v = flatCapture();
+            v[Head] = (float) on;
+            v[Enhance] = v[Pedals] = v[Equalizer] = v[Post] = 0;
+            v[AmpGen2] = v[CabGen2] = 1;
+            v[AmpDamping] = v[AmpImpact] = 85;
+            v[AmpResonance] = 4;
+            std::array<std::vector<float>, 5> taps;
+            rig.engine.setTap ([] (void* context, Engine::Tap point, const float* l, const float*, int n)
+            {
+                auto& dest = (*static_cast<decltype (taps)*> (context))[(size_t) point];
+                dest.insert (dest.end(), l, l + n);
+            }, &taps);
+            outputs[on].resize (guitar.size());
+            rig.engine.process (v, guitar.data(), nullptr, outputs[on].data(), nullptr, (int) guitar.size());
+            const auto& pre = taps[(size_t) Engine::Tap::Fx2];
+            const auto& head = taps[(size_t) Engine::Tap::Amp];
+            const auto& speaker = taps[(size_t) Engine::Tap::Cab];
+            REQUIRE (head.size() == guitar.size());
+            REQUIRE (sameAfter (pre, head, 4096) == (on == 0));
+            REQUIRE (sameAfter (head, speaker, 4096) == (on == 1 && cab == 2));
+        }
+        REQUIRE (rmsDelta (outputs[0], outputs[1]) > 1.e-4f);
+    }
+}
+
+TEST_CASE ("Gen 2 gives three different heads without relying on FX or a cabinet", "[amp][gen2]")
+{
+    const auto input = responseInput();
+    auto v = defaults();
+    v[Enhance] = v[Pedals] = v[Equalizer] = v[Speaker] = v[Post] = 0;
+    v[AmpGen2] = 1;
+    auto normal = [] (std::vector<float> x)
+    {
+        double energy = 0;
+        for (float a : x) energy += a * a;
+        const float scale = (float) std::sqrt ((double) x.size() / energy);
+        for (auto& a : x) a *= scale;
+        return x;
+    };
+    for (float rate : { 32000.f, 44100.f, 48000.f, 96000.f, 192000.f })
+    {
+        std::vector<float> heads[3];
+        for (int m = 0; m < 3; ++m)
+        {
+            v[Model] = (float) m;
+            const auto raw = renderStereo (v, input, 31, rate);
+            REQUIRE (maxAbsDelta (raw, renderStereo (v, input, 512, rate)) < 1.e-5f);
+            heads[m] = normal (raw);
+            for (int j = 0; j < m; ++j) REQUIRE (rmsDelta (heads[j], heads[m]) > .05f);
+            auto old = v;
+            old[AmpGen2] = 0;
+            REQUIRE (rmsDelta (heads[m], normal (renderStereo (old, input, 128, rate))) > .05f);
+        }
+    }
+}
+
+TEST_CASE ("The G2 path is silent at rest and does not allocate in process", "[amp][gen2]")
+{
+    TestRig rig;
+    rig.engine.prepare (48000);
+    float x[512] {}, y[512] {};
+    for (int i = 7; i < 10; ++i)
+    {
+        auto v = preset (i);
+        allocations = 0;
+        countAllocations = true;
+        rig.engine.process (v, x, nullptr, y, nullptr, 512);
+        countAllocations = false;
+        REQUIRE (allocations == 0);
+        for (float sample : y) REQUIRE (sample == 0.f);
+    }
+}

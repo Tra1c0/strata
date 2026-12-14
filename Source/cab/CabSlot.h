@@ -1,6 +1,7 @@
 #pragma once
 
 #include "cab/Impulse.h"
+#include "cab/Gen2Cab.h"
 #include "core/Handoff.h"
 #include "core/IrExchange.h"
 #include "core/Module.h"
@@ -45,6 +46,8 @@ private:
     struct Slot
     {
         legacy::Fir fir[2];
+        ConeMic mic[2];
+        bool modern = false;
         bool firLoaded = false;
         int loadedModel = -1;
         uint64_t token = ~uint64_t (0);
@@ -67,6 +70,8 @@ private:
     bool sounds (const Slot& s, int model) const;
     void render (Slot& s, int model, int channel, const float* in, float* out, int n);
 
+    Gen2Cab bank[3];
+    float micEdge = 0;
     IrExchange& irs;
     std::array<Slot, 2> slots;
     legacy::Biquad hp[2], lp[2], focus[2];

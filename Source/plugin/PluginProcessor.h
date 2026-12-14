@@ -110,6 +110,7 @@ public:
     int inputChannel() const { return engine.inputChannel(); }
 
     strata::Tuner& tuner() { return tunerState; }
+    strata::InputCheck& inputCheck() { return engine.inputCheck; }
     float inputPeak() const { return engine.inputPeak(); }
     float outputPeak() const { return engine.outputPeak(); }
 

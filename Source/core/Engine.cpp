@@ -58,6 +58,7 @@ Module& Engine::slot (Section section)
 void Engine::prepare (float sampleRate)
 {
     sr = std::clamp (sampleRate, 32000.f, 192000.f);
+    inputCheck.reset();
     ready = false;
     cabSnap = true;
     tick = 0;
@@ -92,6 +93,7 @@ void Engine::process (const Values& requested, const float* inL, const float* in
     // The guitar input: input 2 when selected and present, otherwise input 1.
     const bool second = inR != nullptr && inputSelect.load (std::memory_order_relaxed) == 1;
     const float* guitar = second ? inR : inL;
+    inputCheck.process (guitar, n, sr);
     if (tuner.enabled.load (std::memory_order_relaxed))
     {
         if (std::abs (tuner.rate.load() * (float) tuner.div - sr) > 1)

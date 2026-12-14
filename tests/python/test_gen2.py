@@ -63,6 +63,18 @@ class Gen2Test(unittest.TestCase):
             param = tree.find("PARAMETERS/PARAM[@id='di_touch']")
             self.assertEqual(float(param.get("value")), 67.5)
 
+    def test_amp_response(self):
+        for bad in (-1, 101, float("nan")):
+            with self.assertRaises(ValueError):
+                gen2.build(self.root, self.out, damping=bad)
+        with patch.object(gen2, "RECIPE", self.path):
+            gen2.build(self.root, self.out, damping=64, impact=52, g2_cab=True)
+        for file in self.out.glob("*/*.strata"):
+            tree = ET.fromstring(file.read_bytes()[8:-1])
+            v = {p.get("id"): float(p.get("value")) for p in tree.find("PARAMETERS")}
+            self.assertEqual((v["amp_damping"], v["amp_impact"], v["cab_gen2"]), (64, 52, 1))
+            self.assertEqual(v["amp_gen2"], 0)
+
     def test_wrong_model_does_not_create_presets(self):
         with self.assertRaisesRegex(ValueError, "SHA-256"):
             gen2.build(self.root, self.out)

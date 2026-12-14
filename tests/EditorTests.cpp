@@ -386,7 +386,8 @@ TEST_CASE ("fine EQ survives project reload and old projects start flat", "[proc
     auto params = root.getChildWithName (p.parameters().state.getType());
     for (int i = FineFirst; i <= FineLast; ++i)
         params.removeChild (params.getChildWithProperty ("id", defs[(size_t) i].id), nullptr);
-    params.removeChild (params.getChildWithProperty ("id", "di_touch"), nullptr);
+    for (auto id : { "cab_gen2", "amp_resonance", "amp_gen2", "amp_impact", "amp_damping", "di_touch" })
+        params.removeChild (params.getChildWithProperty ("id", id), nullptr);
     REQUIRE (params.getNumChildren() == FineFirst);
     juce::MemoryBlock old;
     juce::AudioProcessor::copyXmlToBinary (*root.createXml(), old);
@@ -414,10 +415,44 @@ TEST_CASE ("Touch is bound to the FX1 knob and resets on pre-Touch presets", "[e
     REQUIRE (xml != nullptr);
     auto root = juce::ValueTree::fromXml (*xml);
     auto params = root.getChildWithName (p.parameters().state.getType());
-    params.removeChild (params.getChildWithProperty ("id", "di_touch"), nullptr);
+    for (auto id : { "cab_gen2", "amp_resonance", "amp_gen2", "amp_impact", "amp_damping", "di_touch" })
+        params.removeChild (params.getChildWithProperty ("id", id), nullptr);
     REQUIRE (params.getNumChildren() == 112);
     juce::MemoryBlock old;
     juce::AudioProcessor::copyXmlToBinary (*root.createXml(), old);
     REQUIRE (p.loadPreset (old.getData(), (int) old.getSize()));
     REQUIRE (valueOf (p, Touch) == 0.0f);
+}
+
+TEST_CASE ("Gen 2 knobs round-trip and are off when loading a 0.4.3 state", "[editor][gen2]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    StrataEditor editor (p);
+    p.setCurrentProgram (7);
+    editor.showSection (Section::Amp);
+    editor.refreshFromState();
+    REQUIRE (locate (editor, "checkInput") != nullptr);
+    for (int id : { AmpGen2, AmpDamping, AmpImpact, AmpResonance, CabGen2 })
+        REQUIRE (locate (editor, defs[(size_t) id].id) != nullptr);
+    p.parameters().getParameter ("amp_resonance")->setValueNotifyingHost (.875f);
+    juce::MemoryBlock state;
+    p.getStateInformation (state);
+    p.setCurrentProgram (0);
+    REQUIRE (valueOf (p, AmpGen2) == 0);
+    p.setStateInformation (state.getData(), (int) state.getSize());
+    REQUIRE (valueOf (p, AmpGen2) == 1);
+    REQUIRE (valueOf (p, AmpResonance) == Catch::Approx (6.0));
+    auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+    REQUIRE (xml != nullptr);
+    auto root = juce::ValueTree::fromXml (*xml);
+    root.setProperty ("program", 0, nullptr);
+    auto params = root.getChildWithName (p.parameters().state.getType());
+    for (int i = AmpDamping; i < Count; ++i)
+        params.removeChild (params.getChildWithProperty ("id", defs[(size_t) i].id), nullptr);
+    REQUIRE (params.getNumChildren() == 113);
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary (*root.createXml(), old);
+    REQUIRE (p.loadPreset (old.getData(), (int) old.getSize()));
+    for (int i = AmpDamping; i < Count; ++i) REQUIRE (valueOf (p, i) == 0.f);
 }

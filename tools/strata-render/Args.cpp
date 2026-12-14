@@ -58,7 +58,7 @@ std::optional<RenderArgs> parseArgs (int argc, const char* const* argv, std::str
             }
             if (a == "--preset")
             {
-                if (number < 0 || number >= ProgramCount) { error = "--preset must be 0 to 6"; return std::nullopt; }
+                if (number < 0 || number >= ProgramCount) { error = "--preset must be 0 to 9"; return std::nullopt; }
                 args.preset = number;
             }
             else

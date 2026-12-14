@@ -102,8 +102,8 @@ Section sectionOf (int param)
     }
     if (param <= Blend || param == Touch) return Section::FX1;
     if (param <= CompLevel) return Section::FX2;
-    if (param <= Master) return Section::Amp;
-    if (param <= CabBPhase) return Section::Cab;
+    if (param <= Master || param == AmpDamping || param == AmpImpact || param == AmpGen2 || param == AmpResonance) return Section::Amp;
+    if (param <= CabBPhase || param == CabGen2) return Section::Cab;
     if (param <= ChugFreq || (param >= FineFirst && param <= FineLast)) return Section::EQ;
     return Section::FX3;
 }

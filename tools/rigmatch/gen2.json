@@ -1,7 +1,12 @@
 {
   "version": 3,
   "common": {
+    "amp_damping": 0.0,
+    "amp_gen2": 0.0,
+    "amp_impact": 0.0,
     "amp_on": 1.0,
+    "amp_resonance": 0.0,
+    "cab_gen2": 0.0,
     "bypass": 0.0,
     "cab_a_delay": 0.0,
     "cab_a_level": 0.0,

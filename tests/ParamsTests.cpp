@@ -9,12 +9,23 @@
 
 using namespace strata;
 
-TEST_CASE ("parameter table has 113 entries", "[params]")
+TEST_CASE ("parameter table has 118 entries", "[params]")
 {
-    REQUIRE (Count == 113);
-    REQUIRE (defs.size() == 113);
+    REQUIRE (Count == 118);
+    REQUIRE (defs.size() == 118);
     REQUIRE (FineFirst == 81);
     REQUIRE (Touch == 112);
+    REQUIRE (AmpDamping == 113);
+    REQUIRE (AmpImpact == 114);
+    REQUIRE (AmpGen2 == 115);
+    REQUIRE (AmpResonance == 116);
+    REQUIRE (CabGen2 == 117);
+    REQUIRE (sectionOf (CabGen2) == Section::Cab);
+    for (int id : { AmpDamping, AmpImpact, AmpGen2, AmpResonance })
+    {
+        REQUIRE (sectionOf (id) == Section::Amp);
+        REQUIRE (defaults()[id] == 0);
+    }
     REQUIRE (sectionOf (Touch) == Section::FX1);
     REQUIRE (defaults()[Touch] == 0);
     REQUIRE (sectionOf (FineLast) == Section::EQ);
@@ -68,7 +79,7 @@ TEST_CASE ("values are formatted like the prototype", "[params]")
 
 TEST_CASE ("factory presets match the prototype", "[params]")
 {
-    REQUIRE (ProgramCount == 7);
+    REQUIRE (ProgramCount == 10);
     REQUIRE (std::string (programName (0)) == "Zero Offset");
     REQUIRE (preset (0) == defaults());
     REQUIRE (preset (1)[Tight] == 85.0f);

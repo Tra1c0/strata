@@ -131,13 +131,41 @@ Page::Page (int i, StrataProcessor& p, Bindings& b)
             break;
         }
         case 2:
-            for (int j = 0; j < 6; ++j) dial (Gain + j, 268 + j * 116, 303, 83, 108);
+        {
+            checkInput.setBounds (38, 14, 162, 34);
+            checkInput.setComponentID ("checkInput");
+            checkInput.setTooltip ("Play hard for four seconds. Click again to apply the suggested trim for -9 dBFS peaks. No audio is saved. Not a dBu calibration.");
+            checkInput.onClick = [this]
+            {
+                const auto now = juce::Time::getMillisecondCounterHiRes();
+                if (canApply && now < checkExpires && checkChannel == processor.inputChannel()
+                    && checkProgram == processor.getCurrentProgram())
+                {
+                    setParam (bindings, Input, proposedTrim);
+                    canApply = false;
+                    checkInput.setButtonText ("SET INPUT");
+                    return;
+                }
+                checkChannel = processor.inputChannel();
+                checkProgram = processor.getCurrentProgram();
+                measuring = true;
+                canApply = false;
+                processor.inputCheck().start();
+                checkExpires = now + 12000;
+                checkInput.setButtonText ("PLAY HARD   4 s");
+            };
+            addAndMakeVisible (checkInput);
+            button (generation, AmpGen2, 482, 14, 102, 34);
+            constexpr int controls[] = { Gain, AmpDamping, Bass, Mid, Treble, Presence, AmpResonance, AmpImpact, Master };
+            for (int j = 0; j < 9; ++j)
+                dial (controls[j], 233 + j * 78, 303, 64, 77, controls[j] == AmpResonance ? "Reso" : "");
             captureMenu.setComponentID ("captureMenu");
             captureMenu.setTooltip ("Load a Neural Amp Modeler capture, set quality and input calibration");
             captureMenu.onClick = [this] { showCaptureMenu(); };
             captureMenu.setBounds (918, 14, 153, 34);
             addAndMakeVisible (captureMenu);
             break;
+        }
         case 3:
         {
             selector.setBounds (61, 110, 269, 34);
@@ -173,6 +201,7 @@ Page::Page (int i, StrataProcessor& p, Bindings& b)
             dial (Room, 645, 391, 58, 124);
             dial (CabLevel, 815, 391, 58, 124);
             dial (CabMix, 985, 391, 58, 124);
+            button (cabGeneration, CabGen2, 343, 9, 110);
             button (useCab, CabWithCapture, 900, 9, 167);
             useCab.onStateChange = [this] { useCab.setButtonText (useCab.getToggleState() ? "EXTRA CAB ON" : "EXTRA CAB OFF"); };
             useCab.onStateChange();
@@ -339,9 +368,9 @@ juce::String Page::noteText() const
     {
         switch ((int) bindings.value (Model))
         {
-            case 0: return "HIGH GAIN    /    3 STAGES";
-            case 1: return "LEAD    /    2 STAGES";
-            case 2: return "CLEAN    /    1 STAGE";
+            case 0: return bindings.value (AmpGen2) > .5f ? "G2    /    4 STAGES" : "HIGH GAIN    /    3 STAGES";
+            case 1: return bindings.value (AmpGen2) > .5f ? "G2    /    3 STAGES" : "LEAD    /    2 STAGES";
+            case 2: return bindings.value (AmpGen2) > .5f ? "G2    /    2 STAGES" : "CLEAN    /    1 STAGE";
             default:
                 if (! processor.hasCapture()) return "SELECT A .NAM FILE";
                 {
@@ -376,6 +405,39 @@ void Page::refresh()
     const bool previewB = cabView == 2 || (cabView == 0 && bindings.value (CabAOn) < .5f && bindings.value (CabBOn) > .5f);
     const int model = index == 3 ? (int) bindings.value (previewB ? CabBModel : Cabinet)
                     : index == 2 ? (int) bindings.value (Model) : index == 1 ? (int) bindings.value (PedalType) : 0;
+    if (index == 2)
+    {
+        generation.setVisible (model != amp::CaptureModel);
+        if (lastGen != generation.getToggleState())
+        {
+            lastGen = generation.getToggleState();
+            surface = {};
+            repaint();
+        }
+        if (checkExpires > 0)
+        {
+            const auto peak = processor.inputCheck().read();
+            if (juce::Time::getMillisecondCounterHiRes() >= checkExpires || checkChannel != processor.inputChannel()
+                || checkProgram != processor.getCurrentProgram())
+            {
+                checkExpires = 0;
+                canApply = measuring = false;
+                checkInput.setButtonText ("SET INPUT");
+            }
+            else if (measuring && peak >= 0)
+            {
+                measuring = false;
+                if (peak < .01f) checkInput.setButtonText ("TOO QUIET");
+                else if (peak >= .99f) checkInput.setButtonText ("CHECK CLIP");
+                else
+                {
+                    proposedTrim = InputCheck::trim (peak);
+                    canApply = true;
+                    checkInput.setButtonText ("APPLY " + juce::String (proposedTrim, 1) + " dB");
+                }
+            }
+        }
+    }
     if (model != lastModel)
     {
         lastModel = model;
@@ -399,6 +461,7 @@ void Page::refresh()
     }
     if (index == 3)
     {
+        if (cabGeneration.getToggleState() != lastCabGen) { lastCabGen = cabGeneration.getToggleState(); repaint(); }
         const bool extra = (int) bindings.value (Model) == amp::CaptureModel && processor.hasCapture()
                         && processor.captureHasCab();
         if (useCab.isVisible() != extra) { useCab.setVisible (extra); repaint(); }
@@ -445,7 +508,7 @@ void Page::mouseUp (const juce::MouseEvent&) { endMic(); }
 void Page::paintFace (G& g)
 {
     hardware::floor (g, index == 1 || index == 5);
-    text (g, titles[index], { index == 2 ? 38.f : 69.f, 12, 151, 38 }, 17, theme::pale, true, J::centredLeft, .085f);
+    if (index != 2) text (g, titles[index], { 69.f, 12, 151, 38 }, 17, theme::pale, true, J::centredLeft, .085f);
     if (index == 0)
     {
         const Rect plate { 35, 67, 1050, 360 };
@@ -492,7 +555,7 @@ void Page::paintFace (G& g)
         }
     }
     else if (index == 2)
-        hardware::amp (g, juce::jlimit (0, 3, lastModel));
+        hardware::amp (g, juce::jlimit (0, 3, lastModel), lastGen);
     else if (index == 3)
     {
         hardware::cabinet (g, lastModel);
@@ -533,16 +596,16 @@ void Page::paint (G& g)
     if (index == 0 && lastTarget >= 0 && factoryTargets()[(size_t) lastTarget].draft())
         text (g, "DRAFT", { 261, 316, 109, 23 }, 11, theme::emberHot, true, J::centredRight, .09f);
     if (index == 2)
-        text (g, lastNote, { 489, 13, 410, 36 }, 13, theme::dim, true, J::centredLeft, .05f);
+        text (g, lastNote, lastModel == amp::CaptureModel ? Rect { 489, 13, 410, 36 } : Rect { 601, 13, 300, 36 }, 13, theme::dim, true, J::centredLeft, .05f);
     if (index == 3)
     {
-        if (useCab.isVisible()) text (g, "CAB IN CAPTURE", { 246, 10, 208, 28 }, 12, theme::emberHot);
+        if (useCab.isVisible()) text (g, "FULL RIG", { 222, 10, 107, 28 }, 12, theme::emberHot);
         for (int k = 0; k < 2; ++k)
         {
             const float x = k == 0 ? 40.f : 769.f;
             const auto param = k == 0 ? Cabinet : CabBModel;
             const int type = (int) bindings.value (param);
-            const auto name = type == cab::UserImpulse ? processor.impulseName (k) : juce::String ("FACTORY IR");
+            const auto name = type == cab::UserImpulse ? processor.impulseName (k) : juce::String (bindings.value (CabGen2) > .5f ? "G2   /   MODELLED IR" : "FACTORY IR");
             text (g, name.isEmpty() ? "NO IMPULSE LOADED" : name, { x + 16, 311, 278, 30 }, 12, theme::dim);
             if (cabView == k + 1)
             {

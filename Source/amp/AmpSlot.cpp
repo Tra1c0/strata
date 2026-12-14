@@ -16,6 +16,11 @@ void AmpSlot::prepare (float sampleRate)
     sr = sampleRate;
     fadeLen = std::max (1, (int) std::lround (CrossfadeSeconds * sr));
     legacyAmp.prepare (sampleRate);
+    gen2.prepare (sampleRate);
+    for (auto& f : resonance) f.reset();
+    snapGen = true;
+    for (auto& channel : response)
+        channel.prepare (sampleRate);
     for (auto* b : { &bass, &mid, &treble, &presence })
         b->reset();
     // A crossfade cannot continue across a reset; the old capture is dropped at once.
@@ -39,6 +44,10 @@ void AmpSlot::prepare (float sampleRate)
 void AmpSlot::configure (const Values& v)
 {
     legacyAmp.configure (v);
+    for (auto& f : resonance)
+        f.peak (96, 1.23, v[AmpResonance], sr);
+    if ((int) v[Model] != CaptureModel)
+        gen2.configure (v);
     gain = db ((v[Gain] - 50.0f) * 0.4f);
     master = db (v[Master]);
     bass.lowShelf (150, 0.7071, v[Bass], sr);
@@ -146,6 +155,8 @@ void AmpSlot::processBlock (float* left, float* right, const float* detector, co
     }
     // Pass 1: input gain per chunk (as configure() would set it), then the capture over the whole block.
     float x[BlockSize], wet[BlockSize], dl[BlockSize], dr[BlockSize];
+    float envelope[BlockSize];
+    const int lag = latency();
     float g = gain;
     int total = 0;
     for (int k = 0; k < plan.count; ++k)
@@ -153,7 +164,12 @@ void AmpSlot::processBlock (float* left, float* right, const float* detector, co
         if (plan.reconfigure[k])
             g = db (((*plan.values[k])[Gain] - 50.0f) * 0.4f);
         for (int end = total + plan.len[k]; total < end; ++total)
-            x[total] = left[total] * g;
+        {
+            const auto& v = *plan.values[k];
+            const auto frame = response[0].tick (left[total], v[AmpDamping], v[AmpImpact], lag);
+            x[total] = frame.input * g;
+            envelope[total] = frame.boost;
+        }
     }
     delayDry (left, right, dl, dr, total);
     current->process (x, wet, total);
@@ -164,7 +180,7 @@ void AmpSlot::processBlock (float* left, float* right, const float* detector, co
             configure (*plan.values[k]);
         for (int end = i + plan.len[k]; i < end; ++i)
         {
-            const float y = toneTick (wet[i]) * master;
+            const float y = resonance[0].tick (toneTick (wet[i])) * master * envelope[i];
             left[i] = settled > 0.0f ? y : dl[i];
             right[i] = settled > 0.0f ? y : dr[i];
         }
@@ -196,7 +212,53 @@ void AmpSlot::process (Chunk& chunk, const Values& v)
             old = nullptr;
         }
         head = target; // the prototype amps follow the switch themselves
-        legacyAmp.process (chunk, v);
+        if (target == 0)
+        {
+            // Keep the detectors warm during bypass without touching either dry channel.
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < n; ++i)
+                    response[c].tick (chunk.ch[c][i], 0, 0, 0);
+            return;
+        }
+        float boosts[2][ChunkSize];
+        for (int c = 0; c < 2; ++c)
+            for (int i = 0; i < n; ++i)
+            {
+                const auto frame = response[c].tick (chunk.ch[c][i], v[AmpDamping], v[AmpImpact], 0);
+                chunk.ch[c][i] = frame.input;
+                boosts[c][i] = frame.boost;
+            }
+        const float requested = v[AmpGen2];
+        if (snapGen)
+        {
+            genMix = requested;
+            snapGen = false;
+        }
+        // Render both engines only while changing generation. The original
+        // signal path stays bit-identical when the new controls are off.
+        float modern[2][ChunkSize] {};
+        if (requested > 0 || genMix > 0)
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < n; ++i)
+                    modern[c][i] = gen2.tick (c, chunk.ch[c][i]);
+        if (requested < 1 || genMix < 1)
+            legacyAmp.process (chunk, v);
+        const float step = 1.f / (float) fadeLen;
+        for (int i = 0; i < n; ++i)
+        {
+            genMix = requested > genMix ? std::min (requested, genMix + step) : std::max (requested, genMix - step);
+            for (int c = 0; c < 2; ++c)
+            {
+                auto& y = chunk.ch[c][i];
+                if (genMix == 1) y = modern[c][i];
+                else
+                {
+                    y = resonance[c].tick (y);
+                    if (genMix > 0) y += genMix * (modern[c][i] - y);
+                }
+                y *= boosts[c][i];
+            }
+        }
         return;
     }
 
@@ -207,10 +269,13 @@ void AmpSlot::process (Chunk& chunk, const Values& v)
     }
 
     // Weights of the (crossfaded) capture output against the dry signal, per sample.
-    float x[ChunkSize], wet[ChunkSize], before[ChunkSize], wetWeight[ChunkSize];
+    float x[ChunkSize], wet[ChunkSize], before[ChunkSize], wetWeight[ChunkSize], envelope[ChunkSize];
+    const int lag = latency();
     for (int i = 0; i < n; ++i)
     {
-        x[i] = l[i] * gain;
+        const auto frame = response[0].tick (l[i], v[AmpDamping], v[AmpImpact], lag);
+        x[i] = frame.input * gain;
+        envelope[i] = frame.boost;
         wetWeight[i] = 1;
     }
     if (current != nullptr)
@@ -250,7 +315,7 @@ void AmpSlot::process (Chunk& chunk, const Values& v)
     for (int i = 0; i < n; ++i)
     {
         head = target > head ? std::min (target, head + step) : std::max (target, head - step);
-        const float y = toneTick (wet[i]) * master;
+        const float y = resonance[0].tick (toneTick (wet[i])) * master * envelope[i];
         const float w = wetWeight[i] * head;
         l[i] = dl[i] + (y - dl[i]) * w;
         r[i] = dr[i] + (y - dr[i]) * w;

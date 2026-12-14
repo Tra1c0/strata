@@ -4,7 +4,7 @@
 
 namespace strata
 {
-inline constexpr int ProgramCount = 7;
+inline constexpr int ProgramCount = 10;
 
 const char* programName (int index);
 

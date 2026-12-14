@@ -1,6 +1,8 @@
 #pragma once
 
 #include "amp/Capture.h"
+#include "amp/Response.h"
+#include "amp/Gen2.h"
 #include "core/Handoff.h"
 #include "core/Module.h"
 #include "fx1/Biquad.h"
@@ -54,6 +56,11 @@ private:
     void delayDry (const float* l, const float* r, float* dl, float* dr, int n);
     int latency() const;
 
+    fx1::Biquad resonance[2];
+    Response response[2];
+    Gen2 gen2;
+    float genMix = 0;
+    bool snapGen = true;
     legacy::LegacyAmp legacyAmp;
     Handoff<Capture> handoff;
     Capture* current = nullptr;

@@ -51,7 +51,7 @@ TEST_CASE ("invalid render arguments are rejected with a message", "[render]")
 {
     const std::vector<std::vector<const char*>> bad = {
         { "in.wav", "out.wav", "--set", "nope=1" },
-        { "in.wav", "out.wav", "--preset", "9" },
+        { "in.wav", "out.wav", "--preset", "10" },
         { "in.wav", "out.wav", "--block", "0" },
         { "in.wav" },
         { "in.wav", "out.wav", "--set", "amp_gain" },

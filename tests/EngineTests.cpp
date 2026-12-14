@@ -410,3 +410,28 @@ TEST_CASE ("Touch is repeatable across blocks and follows FX1 mix and bypass", "
         REQUIRE (renderStereo (dry, x) == bypassed);
     }
 }
+
+TEST_CASE ("Set Input measures exactly four seconds of the selected raw channel", "[engine][gen2]")
+{
+    TestRig rig;
+    rig.engine.prepare (48000);
+    rig.engine.setInputChannel (1);
+    auto v = preset (7);
+    v[Input] = 12;
+    auto& check = rig.engine.inputCheck;
+    check.start();
+    float a[128] {}, b[128] {}, y[128] {};
+    a[0] = .9f;
+    b[0] = -.5f;
+    rig.engine.process (v, a, b, y, nullptr, 128);
+    REQUIRE (check.read() < 0);
+    b[0] = .125f;
+    for (int i = 1; i < 1500; ++i) check.process (b, 128, 48000);
+    REQUIRE (check.read() == .5f);
+    REQUIRE (std::abs (InputCheck::trim (check.read()) + 3.f) < .01f);
+    check.start();
+    REQUIRE (check.read() < 0);
+    check.process (b, 128, 48000);
+    REQUIRE (check.read() < 0);
+    REQUIRE (InputCheck::trim (.01f) <= 12.f);
+}

@@ -1,4 +1,5 @@
 #pragma once
+#include "core/InputCheck.h"
 
 #include "core/IrExchange.h"
 #include "core/Module.h"
@@ -34,6 +35,7 @@ public:
     void setInputChannel (int channel) { inputSelect.store (std::clamp (channel, 0, 1), std::memory_order_relaxed); }
     int inputChannel() const { return inputSelect.load (std::memory_order_relaxed); }
 
+    InputCheck inputCheck;
     float inputPeak() const { return inPeak.load (std::memory_order_relaxed); }
     float outputPeak() const { return outPeak.load (std::memory_order_relaxed); }
 

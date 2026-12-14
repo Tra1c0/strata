@@ -7,6 +7,7 @@ namespace
 constexpr const char* names[ProgramCount] = {
     "Zero Offset", "Drop F#  /  Precision", "Polymeter", "Dead String Rescue",
     "Velvet Lead", "Clean Harmonics", "DI  /  Tracking",
+    "G2  /  Obsidian II", "G2  /  Copper II", "G2  /  Glass II",
 };
 } // namespace
 
@@ -44,6 +45,32 @@ Values preset (int index)
             break;
         case 6:
             p[Solo] = 1; p[Output] = 0;
+            break;
+        case 7:
+        case 8:
+        case 9:
+            p[CabGen2] = p[AmpGen2] = 1; p[Model] = (float) (index - 7);
+            p[Match] = 18; p[Comp] = 0; p[Pick] = 50; p[Tight] = 30;
+            p[Boost] = p[Post] = 0; p[Threshold] = -65; p[Release] = 38;
+            p[Bass] = p[Mid] = p[Treble] = p[Presence] = p[Master] = 0;
+            for (int i = Band1; i <= Band8; ++i) p[(size_t) i] = 0;
+            p[Chug] = p[Room] = 0; p[Focus] = 30; p[HighCut] = 10000;
+            if (index == 7)
+            {
+                p[Gain] = 45; p[AmpDamping] = 78; p[AmpImpact] = 85;
+                p[Bass] = -2; p[Treble] = 3.5f; p[Touch] = 35; p[AmpResonance] = -1;
+                p[LowCut] = 69; p[Presence] = 3; p[Output] = -2;
+            }
+            else if (index == 8)
+            {
+                p[Gain] = 61; p[AmpDamping] = 24; p[AmpImpact] = 31;
+                p[Cabinet] = 1; p[LowCut] = 56; p[Output] = -5; p[Treble] = 3; p[Presence] = 2;
+            }
+            else
+            {
+                p[Gain] = 42; p[AmpImpact] = 13; p[Gate] = 0; p[Tight] = 12;
+                p[Cabinet] = 2; p[LowCut] = 48; p[Output] = 10; p[Treble] = 3; p[Presence] = 3;
+            }
             break;
         default:
             break;

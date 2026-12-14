@@ -224,7 +224,7 @@ inline void cabinet (G& g, int model)
     text (g, model == 3 ? "IR" : "STRATA", { 525, compact ? 175.f : 187.f, 70, 26 }, 12, hex (0xedd3a1), true, J::centred, .13f);
 }
 
-inline void amp (G& g, int model)
+inline void amp (G& g, int model, bool gen2)
 {
     const C colours[] = { hex (0xff713b), hex (0xf3b665), hex (0x84e2cf), hex (0xb499ff) };
     const C light = colours[model];
@@ -249,8 +249,9 @@ inline void amp (G& g, int model)
         for (float y : { 99.f, 398.f })
             screw (g, x, y);
     const char* names[] = { "OBSIDIAN", "COPPER", "GLASS", "CAPTURE" };
-    text (g, names[model], { 277, 139, 566, 73 }, 46, hex (0x030304), true, J::centred, .23f);
-    text (g, names[model], { 277, 136, 566, 73 }, 46, hex (0xeeeae0), true, J::centred, .23f);
+    const auto title = juce::String (names[model]) + (gen2 && model < 3 ? " II" : "");
+    text (g, title, { 277, 139, 566, 73 }, 46, hex (0x030304), true, J::centred, .23f);
+    text (g, title, { 277, 136, 566, 73 }, 46, hex (0xeeeae0), true, J::centred, .23f);
     fade (g, { 103, 247, 914, 138 }, hex (0x363739), hex (0x191b1d), 5);
     grain (g, { 103, 247, 914, 138 }, .081f, 4, true);
     fill (g, { 103, 247, 914, 1.5f }, hex (0x696b6c));
