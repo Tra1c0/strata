@@ -28,6 +28,8 @@ public:
     void prepare (float sampleRate) override;
     void configure (const Values& v) override;
     void process (Chunk& chunk, const Values& v) override;
+    // A steadily playing capture runs over the whole block at once (much cheaper than 16-sample calls).
+    void processBlock (float* left, float* right, const float* detector, const ChunkPlan& plan) override;
 
     Handoff<Capture>& captures() { return handoff; }
 

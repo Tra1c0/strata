@@ -94,13 +94,16 @@ auf 1,6 dB (95.- zu 50.-Perzentil der 10-ms-Hüllkurve), danach ist von Untersch
 | A2 | 0,94 s | 0,71 s | +33 % | 9,4 % |
 | LSTM (klein) | 0,07 s | 0,08 s | −5 % | 0,7 % |
 
-Befund: Bei A2 liegt der Mehraufwand über der Schwelle von 25 % aus dem Design. Folgeschritt: Engine
-stufenweise verarbeiten (Amp bekommt den ganzen Block, Steuerwerte bleiben im 16er-Raster).
+Befund: Bei A2 lag der Mehraufwand über der Schwelle von 25 % aus dem Design. Umgesetzt: Die Engine
+verarbeitet jetzt Stufe für Stufe Blöcke bis 256 Samples; die Steuerwerte bleiben im 16er-Raster (für jedes
+16er-Stück vorab berechnet). Ein laufendes Capture rechnet den ganzen Block in einem Aufruf. Golden-Tests
+bitgleich; Capture in Blöcken gegen 16er-Stücke bei bewegten Reglern < −80 dB (Test).
+Gesamte Kette, 15 s echtes DI, Host-Puffer 16 (alter Weg) gegen 128: A1 6,5 → 5,5 s (−15 %),
+A2 2,6 → 2,1 s (−22 %).
 Das CPU-Ziel (< 10 % auf dem i3-9100) ist hier nicht prüfbar.
 
 ## Offen (Teil B und Folgeschritte)
 
-- Engine stufenweise (siehe Rechenzeit).
 - NAM-Kern prüft bei WaveNet/ConvNet die Gewichtszahl erst nach dem Lesen; eine abgeschnittene Datei kann
   dort über das Ende lesen, bevor sie abgelehnt wird. LSTM prüft Strata vorher selbst. Upstream melden.
 - Test mit Gitarre in Cubase 15 (nur Lewin).

@@ -82,6 +82,42 @@ float AmpSlot::toneTick (float x)
     return presence.tick (treble.tick (mid.tick (bass.tick (x))));
 }
 
+void AmpSlot::processBlock (float* left, float* right, const float* detector, const ChunkPlan& plan)
+{
+    adopt();
+    bool steady = current != nullptr && ! fading;
+    for (int k = 0; k < plan.count && steady; ++k)
+        steady = (int) (*plan.values[k])[Model] == CaptureModel;
+    if (! steady)
+    {
+        Module::processBlock (left, right, detector, plan);
+        return;
+    }
+    // Pass 1: input gain per chunk (as configure() would set it), then the capture over the whole block.
+    float x[BlockSize], wet[BlockSize];
+    float g = gain;
+    int total = 0;
+    for (int k = 0; k < plan.count; ++k)
+    {
+        if (plan.reconfigure[k])
+            g = db (((*plan.values[k])[Gain] - 50.0f) * 0.4f);
+        for (int end = total + plan.len[k]; total < end; ++total)
+            x[total] = left[total] * g;
+    }
+    current->process (x, wet, total);
+    // Pass 2: tone stack and master per chunk, with that chunk's coefficients.
+    for (int k = 0, i = 0; k < plan.count; ++k)
+    {
+        if (plan.reconfigure[k])
+            configure (*plan.values[k]);
+        for (int end = i + plan.len[k]; i < end; ++i)
+        {
+            left[i] = toneTick (wet[i]) * master;
+            right[i] = left[i];
+        }
+    }
+}
+
 void AmpSlot::process (Chunk& chunk, const Values& v)
 {
     adopt();

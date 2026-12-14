@@ -42,7 +42,7 @@ public:
     static std::unique_ptr<Capture> load (const std::string& json, double hostRate, Quality quality,
                                           double inputTrimDb, std::string& error);
 
-    // Audio thread. n <= ChunkSize.
+    // Audio thread. n <= BlockSize.
     void process (const float* in, float* out, int n);
 
     int latency() const { return delay; }

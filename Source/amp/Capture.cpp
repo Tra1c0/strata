@@ -122,8 +122,8 @@ std::unique_ptr<Capture> Capture::load (const std::string& json, double hostRate
         if (resample)
         {
             c->resampler = std::make_unique<Resampler> (m.modelRate);
-            c->resampler->Reset (hostRate, ChunkSize);
-            const int inner = (int) std::ceil (ChunkSize * m.modelRate / hostRate) + 1;
+            c->resampler->Reset (hostRate, BlockSize);
+            const int inner = (int) std::ceil (BlockSize * m.modelRate / hostRate) + 1;
             c->model->ResetAndPrewarm (m.modelRate, inner);
             c->delay = c->resampler->GetLatency();
             nam::DSP* dsp = c->model.get();
@@ -131,7 +131,7 @@ std::unique_ptr<Capture> Capture::load (const std::string& json, double hostRate
         }
         else
         {
-            c->model->ResetAndPrewarm (hostRate, ChunkSize);
+            c->model->ResetAndPrewarm (hostRate, BlockSize);
         }
         return c;
     }
@@ -148,7 +148,7 @@ std::unique_ptr<Capture> Capture::load (const std::string& json, double hostRate
 
 void Capture::process (const float* in, float* out, int n)
 {
-    float x[ChunkSize];
+    float x[BlockSize];
     for (int i = 0; i < n; ++i)
         x[i] = in[i] * inGain;
     float* ins[1] = { x };

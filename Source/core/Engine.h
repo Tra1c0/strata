@@ -39,7 +39,8 @@ public:
     cab::CabSlot& cab() { return *cabStage; }
 
 private:
-    void configure (bool advance);
+    // Moves the smoothed values one grid step towards the target (only the stepped ones unless `all`).
+    void advance (bool all);
 
     IrExchange& irs;
     Tuner& tuner;

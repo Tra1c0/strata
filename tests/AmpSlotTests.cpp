@@ -311,3 +311,38 @@ TEST_CASE ("unload during a crossfade still unloads", "[amp][review]")
     REQUIRE (slot.playing() == nullptr);
     REQUIRE (std::equal (out.end() - 480, out.end(), in.end() - 480)); // dry again
 }
+
+TEST_CASE ("a capture renders the same in whole blocks and in 16-sample chunks", "[amp][block]")
+{
+    for (const char* name : { "wavenet.nam", "A2.nam" })
+    {
+        auto render = [&] (int block)
+        {
+            TestRig rig;
+            rig.engine.prepare (48000);
+            rig.engine.amp().captures().post (example (name));
+            const auto in = noiseSignal (24000);
+            std::vector<float> l (in.size()), r (in.size());
+            auto v = flatCapture();
+            for (size_t i = 0; i < in.size(); i += (size_t) block)
+            {
+                // Knobs move every 240 samples in both runs, so the per-chunk coefficients are exercised.
+                const float t = (float) (i / 240 * 240);
+                v[Gain] = 50.0f + 30.0f * std::sin (t * 0.0005f);
+                v[Treble] = 6.0f * std::cos (t * 0.0003f);
+                rig.engine.process (v, in.data() + i, nullptr, l.data() + i, r.data() + i,
+                                    (int) std::min<size_t> ((size_t) block, in.size() - i));
+            }
+            return l;
+        };
+        const auto chunked = render (16), whole = render (240);
+        double e = 0, p = 0;
+        for (size_t i = 2400; i < chunked.size(); ++i) // after the first crossfade
+        {
+            e += ((double) whole[i] - chunked[i]) * ((double) whole[i] - chunked[i]);
+            p += (double) chunked[i] * chunked[i];
+        }
+        INFO (name);
+        REQUIRE (10 * std::log10 (e / p + 1e-30) < -80);
+    }
+}
