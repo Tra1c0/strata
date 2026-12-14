@@ -20,10 +20,10 @@ public:
     void focusGained (FocusChangeType) override { repaint(); }
     void focusLost (FocusChangeType) override { repaint(); }
 
-    // True when the sound differs from the selected factory program.
-    bool modified() const;
+    std::function<void()> onBrowse; // the name opens the preset explorer
 
 private:
+    void step (int direction); // previous / next entry of the preset list
     enum class Zone { None, Previous, Name, Next };
     Zone zoneAt (juce::Point<int>) const;
 
@@ -57,6 +57,7 @@ public:
     void refresh();
 
     std::function<void (bool)> onTunerChanged;
+    std::function<void()> onBrowse;
 
     void mouseDown (const juce::MouseEvent&) override; // right-click on CLICK
 

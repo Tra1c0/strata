@@ -1,4 +1,7 @@
 #include "plugin/PluginEditor.h"
+#include "plugin/PresetLibrary.h"
+#include "TestEnv.h"
+#include "core/Presets.h"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -196,6 +199,26 @@ TEST_CASE ("page snapshots", "[.snapshot]")
         out.setPosition (0);
         out.truncate();
         juce::PNGImageFormat().writeImageToStream (image, out);
+    }
+    // Preset explorer with two own presets.
+    {
+        const auto presetDir = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("strata-snapshot-presets");
+        presetDir.deleteRecursively();
+        presetDir.createDirectory();
+        setTestEnv ("STRATA_PRESET_DIR", presetDir.getFullPathName().toRawUTF8());
+        juce::String saveError;
+        REQUIRE (p.savePresetFile (presetFileFor (presetDir, "Djent/Tight Eight"), saveError));
+        REQUIRE (p.savePresetFile (presetFileFor (presetDir, "Clean Room"), saveError));
+        editor.showPresetBrowser (true);
+        REQUIRE (editor.presetBrowser().visibleRows() == ProgramCount + 2);
+        const auto image = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
+        juce::FileOutputStream out (juce::File (dir).getChildFile ("presets.png"));
+        out.setPosition (0);
+        out.truncate();
+        juce::PNGImageFormat().writeImageToStream (image, out);
+        editor.showPresetBrowser (false);
+        setTestEnv ("STRATA_PRESET_DIR", "");
+        presetDir.deleteRecursively();
     }
     // Second views of FX2, EQ and FX3.
     const std::pair<Section, const char*> second[] = { { Section::FX2, "fx2View1" }, { Section::EQ, "eqView1" },

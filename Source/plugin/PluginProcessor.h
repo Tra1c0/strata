@@ -141,6 +141,15 @@ public:
 
     // Loads a preset file's data: like a project, but keeps the MIDI assignments and adds an undo step.
     bool loadPreset (const void* data, int sizeInBytes);
+    // The same from a file; the file name becomes the preset name. Message thread.
+    bool loadPresetFile (const juce::File&, juce::String& error);
+    // Saves the sound (with its capture and impulses) as a preset file and names the sound after it.
+    bool savePresetFile (const juce::File&, juce::String& error);
+    // Name of the loaded preset file, or of the factory program.
+    juce::String presetName() const;
+    juce::File presetFile() const;
+    // True when the values differ from the loaded preset or program.
+    bool presetModified() const;
 
     // Standalone only: replaces the guitar input with the built-in demo phrase.
     void setDemoLoop (bool on) { demoActive.store (on); }
@@ -176,6 +185,9 @@ private:
     int slotIndex = 0;
     std::atomic<double> rate { 48000.0 };
     strata::History history;
+    juce::CriticalSection presetLock; // guards the two fields below (hosts may load state off the message thread)
+    juce::File userPreset;
+    strata::Values reference = strata::defaults();
     std::array<std::atomic<int>, 128> controllers; // CC -> parameter, -1 = none
     std::atomic<int> learnTarget { -1 };
     strata::Metronome metronome;

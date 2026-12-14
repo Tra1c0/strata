@@ -1,6 +1,7 @@
 #include "ui/Header.h"
 
 #include "core/Presets.h"
+#include "plugin/PresetLibrary.h"
 #include "ui/StrataLookAndFeel.h"
 #include "ui/Theme.h"
 
@@ -13,10 +14,7 @@ namespace strata
 {
 namespace
 {
-juce::File presetFolder()
-{
-    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("Strata Presets");
-}
+juce::File presetFolder() { return userPresetFolder(); }
 } // namespace
 
 // ------------------------------------------------------------------------------- PresetBar
@@ -29,15 +27,29 @@ PresetBar::PresetBar (StrataProcessor& p) : processor (p)
 
 bool PresetBar::keyPressed (const juce::KeyPress& key)
 {
-    const int current = processor.getCurrentProgram();
     if (key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey)
     {
-        const int step = key == juce::KeyPress::leftKey ? ProgramCount - 1 : 1;
-        processor.setCurrentProgram ((current + step) % ProgramCount);
-        repaint();
+        step (key == juce::KeyPress::leftKey ? -1 : 1);
+        return true;
+    }
+    if (key == juce::KeyPress::returnKey && onBrowse)
+    {
+        onBrowse();
         return true;
     }
     return false;
+}
+
+void PresetBar::step (int direction)
+{
+    const auto list = scanPresets (userPresetFolder());
+    const int count = (int) list.size();
+    const int current = currentPreset (list, processor);
+    const int next = current < 0 ? (direction > 0 ? 0 : count - 1) : (current + direction + count) % count;
+    juce::String error;
+    if (! loadPresetEntry (processor, list[(size_t) next], error))
+        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Strata", error);
+    repaint();
 }
 
 PresetBar::Zone PresetBar::zoneAt (juce::Point<int> pos) const
@@ -45,20 +57,6 @@ PresetBar::Zone PresetBar::zoneAt (juce::Point<int> pos) const
     if (pos.x < 42) return Zone::Previous;
     if (pos.x >= getWidth() - 42) return Zone::Next;
     return Zone::Name;
-}
-
-bool PresetBar::modified() const
-{
-    const auto factory = preset (processor.getCurrentProgram());
-    auto& state = const_cast<StrataProcessor&> (processor).parameters();
-    for (int i = 0; i < Count; ++i)
-    {
-        const auto& d = defs[(size_t) i];
-        const float v = state.getRawParameterValue (d.id)->load();
-        if (std::abs (v - factory[(size_t) i]) > (d.max - d.min) * 1.0e-4f)
-            return true;
-    }
-    return false;
 }
 
 void PresetBar::paint (juce::Graphics& g)
@@ -72,13 +70,14 @@ void PresetBar::paint (juce::Graphics& g)
     g.drawLine (42, 8, 42, 34, 1.0f);
     g.drawLine (w - 42, 8, w - 42, 34, 1.0f);
 
-    const int index = processor.getCurrentProgram();
+    const bool factory = processor.presetFile() == juce::File();
     g.setFont (theme::font (theme::labelSize, true));
     g.setColour (theme::ember);
-    g.drawText (juce::String (index + 1).paddedLeft ('0', 2), 55, 0, 28, 42, juce::Justification::centredLeft);
+    g.drawText (factory ? juce::String (processor.getCurrentProgram() + 1).paddedLeft ('0', 2) : juce::String ("--"),
+                55, 0, 28, 42, juce::Justification::centredLeft);
     g.setFont (theme::font (theme::presetSize, true));
     g.setColour (hover == Zone::Name ? theme::ember : theme::pale);
-    const auto name = juce::String (programName (index)) + (modified() ? "  *" : "");
+    const auto name = processor.presetName() + (processor.presetModified() ? "  *" : "");
     g.drawText (name, 95, 0, getWidth() - 169, 42, juce::Justification::centredLeft, true);
     StrataLookAndFeel::drawChevron (g, { w - 66, 21 }, theme::dim);
 }
@@ -101,34 +100,15 @@ void PresetBar::mouseExit (const juce::MouseEvent&)
 
 void PresetBar::mouseUp (const juce::MouseEvent& e)
 {
-    const int current = processor.getCurrentProgram();
     switch (zoneAt (e.getPosition()))
     {
-        case Zone::Previous:
-            processor.setCurrentProgram ((current + ProgramCount - 1) % ProgramCount);
-            break;
-        case Zone::Next:
-            processor.setCurrentProgram ((current + 1) % ProgramCount);
-            break;
+        case Zone::Previous: step (-1); break;
+        case Zone::Next: step (1); break;
         case Zone::Name:
-        {
-            juce::PopupMenu menu;
-            for (int i = 0; i < ProgramCount; ++i)
-                menu.addItem (i + 1, juce::String (i + 1).paddedLeft ('0', 2) + "   " + programName (i), true, i == current);
-            juce::Component::SafePointer<PresetBar> self (this);
-            menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this).withMinimumWidth (getWidth()),
-                                [self] (int result)
-                                {
-                                    if (self != nullptr && result > 0)
-                                    {
-                                        self->processor.setCurrentProgram (result - 1);
-                                        self->repaint();
-                                    }
-                                });
+            if (onBrowse)
+                onBrowse();
             break;
-        }
-        case Zone::None:
-            break;
+        case Zone::None: break;
     }
     repaint();
 }
@@ -179,6 +159,7 @@ Header::Header (StrataProcessor& p, Bindings& bindings)
       standalone (p.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
 {
     addAndMakeVisible (presets);
+    presets.onBrowse = [this] { if (onBrowse) onBrowse(); };
     addAndMakeVisible (load);
     addAndMakeVisible (save);
     load.onClick = [this] { loadPreset(); };
@@ -358,10 +339,9 @@ void Header::loadPreset()
                           {
                               if (self == nullptr || fc.getResult() == juce::File())
                                   return;
-                              juce::MemoryBlock data;
-                              if (! fc.getResult().loadFileAsData (data) || data.getSize() == 0)
-                                  return;
-                              self->processor.loadPreset (data.getData(), (int) data.getSize());
+                              juce::String error;
+                              if (! self->processor.loadPresetFile (fc.getResult(), error))
+                                  juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Strata", error);
                               self->repaint();
                           });
 }
@@ -377,9 +357,9 @@ void Header::savePreset()
                           {
                               if (self == nullptr || fc.getResult() == juce::File())
                                   return;
-                              juce::MemoryBlock data;
-                              self->processor.getStateInformation (data);
-                              fc.getResult().withFileExtension ("strata").replaceWithData (data.getData(), data.getSize());
+                              juce::String error;
+                              if (! self->processor.savePresetFile (fc.getResult().withFileExtension ("strata"), error))
+                                  juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Strata", error);
                           });
 }
 } // namespace strata

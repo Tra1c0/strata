@@ -29,6 +29,12 @@ StrataEditor::StrataEditor (StrataProcessor& p)
         content.addChildComponent (*pages[(size_t) i]);
     }
 
+    browser = std::make_unique<PresetBrowser> (processor);
+    browser->setBounds (0, theme::stageTop, theme::width, theme::footerTop - theme::stageTop);
+    browser->onClose = [this] { showPresetBrowser (false); };
+    content.addChildComponent (*browser);
+    header->onBrowse = [this] { showPresetBrowser (! browser->isVisible()); };
+
     footer = std::make_unique<Footer> (processor, bindings);
     footer->setBounds (0, theme::footerTop, theme::width, theme::height - theme::footerTop);
     content.addAndMakeVisible (*footer);
@@ -125,8 +131,19 @@ void StrataEditor::showMidiMenu (int param, juce::Component* target)
                         });
 }
 
+void StrataEditor::showPresetBrowser (bool shown)
+{
+    if (shown)
+    {
+        browser->refreshList();
+        browser->toFront (false);
+    }
+    browser->setVisible (shown);
+}
+
 void StrataEditor::showSection (Section s)
 {
+    showPresetBrowser (false);
     const int index = juce::jlimit (0, 5, (int) s - 1);
     for (int i = 0; i < 6; ++i)
         pages[(size_t) i]->setVisible (i == index);

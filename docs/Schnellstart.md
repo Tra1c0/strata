@@ -1,4 +1,4 @@
-# Strata – Schnellstart (Stand Phase 3)
+# Strata – Schnellstart (Stand Phase 4)
 
 Strata ist ein Gitarren-Rig mit der festen Kette **FX 1 → FX 2 → AMP → CAB → EQ → FX 3**.
 Dieser Stand baut den Klang des Prototyps 0.2 auf einer neuen Grundlage (JUCE 9) nach. Der neue
@@ -38,8 +38,12 @@ CHUG-Band im EQ und einen Doubler.
 - Regler: senkrecht ziehen, **Shift** für feine Schritte, Mausrad, **Doppelklick** = Standardwert.
   Mit der Tab-Taste lassen sich Regler auswählen und mit den Pfeiltasten verstellen.
 - Wer mit der Maus auf einem Regler verweilt, bekommt eine kurze Erklärung.
-- Pfeile am Presetnamen blättern durch sieben Werksklänge, der Stern zeigt Änderungen.
-  Ordner lädt, Diskette speichert einen Klang als `.strata`-Datei (inklusive geladener IR).
+- **Klick auf den Presetnamen** öffnet den Preset-Explorer: Suche, die sieben Werksklänge und eigene
+  Presets aus `Dokumente\Strata Presets` (Unterordner = Kategorien). Ein Klick lädt sofort, die
+  Pfeiltasten blättern mit Vorhören. **SAVE AS** speichert (`Ordner/Name` legt eine Kategorie an),
+  **DELETE** schiebt eine Datei in den Papierkorb, Esc oder **CLOSE** schließt.
+- Pfeile am Presetnamen blättern durch Werks- und eigene Presets, der Stern zeigt Änderungen.
+  Ordner lädt, Diskette speichert einen Klang als `.strata`-Datei (inklusive Capture und IRs).
   `.strata`-Dateien des Prototyps 0.2 lassen sich nicht laden (anderes Format).
 - **A / B** sind zwei Vergleichsspeicher, **COPY** kopiert den aktiven auf den anderen.
 - **TUNER** zeigt Note, Frequenz und Cent in der Fußleiste.

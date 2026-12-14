@@ -80,6 +80,8 @@ target_sources(SharedCode
         Source/plugin/PluginEditor.cpp
         Source/plugin/ParameterLayout.cpp
         Source/plugin/DemoLoop.cpp
+        Source/plugin/PresetLibrary.cpp
+        Source/ui/PresetBrowser.cpp
         Source/ui/StrataLookAndFeel.cpp
         Source/ui/Controls.cpp
         Source/ui/Header.cpp

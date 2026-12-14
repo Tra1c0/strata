@@ -184,6 +184,11 @@ void StrataProcessor::setCurrentProgram (int index)
         if (auto* p = state.getParameter (strata::defs[(size_t) i].id))
             p->setValueNotifyingHost (p->convertTo0to1 (values[(size_t) i]));
     program.store (index);
+    {
+        const juce::ScopedLock lock (presetLock);
+        userPreset = juce::File();
+        reference = currentValues();
+    }
     recordHistory();
 }
 
@@ -243,6 +248,70 @@ bool StrataProcessor::loadPreset (const void* data, int sizeInBytes)
         return false;
     recordHistory();
     return true;
+}
+
+bool StrataProcessor::loadPresetFile (const juce::File& file, juce::String& error)
+{
+    juce::MemoryBlock data;
+    if (file.getSize() <= 0 || file.getSize() > 96 * 1024 * 1024 || ! file.loadFileAsData (data))
+    {
+        error = "Cannot read " + file.getFileName();
+        return false;
+    }
+    if (! restoreState (data.getData(), (int) data.getSize(), false))
+    {
+        error = file.getFileName() + " is not a Strata preset (or was made by a newer version)";
+        return false;
+    }
+    {
+        const juce::ScopedLock lock (presetLock);
+        userPreset = file;
+    }
+    recordHistory();
+    return true;
+}
+
+bool StrataProcessor::savePresetFile (const juce::File& file, juce::String& error)
+{
+    {
+        const juce::ScopedLock lock (presetLock);
+        userPreset = file;
+        reference = currentValues();
+    }
+    juce::MemoryBlock data;
+    getStateInformation (data);
+    if (! file.getParentDirectory().createDirectory() || ! file.replaceWithData (data.getData(), data.getSize()))
+    {
+        error = "Cannot write " + file.getFullPathName();
+        return false;
+    }
+    return true;
+}
+
+juce::String StrataProcessor::presetName() const
+{
+    const juce::ScopedLock lock (presetLock);
+    return userPreset != juce::File() ? userPreset.getFileNameWithoutExtension()
+                                      : juce::String (strata::programName (program.load()));
+}
+
+juce::File StrataProcessor::presetFile() const
+{
+    const juce::ScopedLock lock (presetLock);
+    return userPreset;
+}
+
+bool StrataProcessor::presetModified() const
+{
+    const auto now = currentValues();
+    const juce::ScopedLock lock (presetLock);
+    for (int i = 0; i < strata::Count; ++i)
+    {
+        const auto& d = strata::defs[(size_t) i];
+        if (std::abs (now[(size_t) i] - reference[(size_t) i]) > (d.max - d.min) * 1.0e-4f)
+            return true;
+    }
+    return false;
 }
 
 void StrataProcessor::applyValues (const strata::Values& values)
@@ -651,6 +720,11 @@ void StrataProcessor::getStateInformation (juce::MemoryBlock& destData)
     juce::ValueTree root (rootType);
     root.setProperty ("version", stateVersion, nullptr);
     root.setProperty ("program", program.load(), nullptr);
+    {
+        const juce::ScopedLock lock (presetLock);
+        if (userPreset != juce::File())
+            root.setProperty ("presetFile", userPreset.getFullPathName(), nullptr);
+    }
     root.appendChild (state.copyState(), nullptr);
 
     strata::Impulse ir;
@@ -820,6 +894,13 @@ bool StrataProcessor::restoreState (const void* data, int sizeInBytes, bool proj
             unloadImpulse (k);
     }
     program.store (index);
+    {
+        // The sound counts as unmodified right after loading; a preset file path names it.
+        const juce::ScopedLock lock (presetLock);
+        const auto path = root.getProperty ("presetFile").toString();
+        userPreset = juce::File::isAbsolutePath (path) ? juce::File (path) : juce::File();
+        reference = currentValues();
+    }
 
     // Capture: rebuilt from the embedded text, so projects never depend on the original file.
     const auto capture = root.getChildWithName (captureType);

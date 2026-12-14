@@ -4,7 +4,10 @@
 
 #include <cmath>
 #include <vector>
+#include "core/Presets.h"
 #include "plugin/PluginProcessor.h"
+#include "plugin/PresetLibrary.h"
+#include "TestEnv.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -259,4 +262,73 @@ TEST_CASE ("metronome clicks on the beat", "[phase4][metronome]")
     REQUIRE (hostStarts.size() == 2);
     REQUIRE (std::abs (hostStarts[0] - 12000) <= 1);
     REQUIRE (std::abs (hostStarts[1] - 36000) <= 1);
+}
+
+namespace
+{
+// A fresh preset folder for one test, used through STRATA_PRESET_DIR.
+struct TempPresetFolder
+{
+    juce::File dir = juce::File::getSpecialLocation (juce::File::tempDirectory)
+                         .getChildFile ("strata-presets-" + juce::String (juce::Random::getSystemRandom().nextInt64()));
+    TempPresetFolder()
+    {
+        dir.createDirectory();
+        setTestEnv ("STRATA_PRESET_DIR", dir.getFullPathName().toRawUTF8());
+    }
+    ~TempPresetFolder()
+    {
+        setTestEnv ("STRATA_PRESET_DIR", "");
+        dir.deleteRecursively();
+    }
+};
+} // namespace
+
+TEST_CASE ("preset library lists factory and own presets", "[phase4][presets]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempPresetFolder folder;
+    StrataProcessor p;
+    juce::String error;
+    edit (p, Gain, 77.0f);
+    REQUIRE (p.presetModified());
+    REQUIRE (p.savePresetFile (presetFileFor (userPresetFolder(), "Djent/Tight Eight"), error));
+    REQUIRE (p.presetName() == "Tight Eight");
+    REQUIRE_FALSE (p.presetModified());
+    edit (p, Gain, 20.0f);
+    REQUIRE (p.savePresetFile (presetFileFor (userPresetFolder(), "Clean Room"), error));
+
+    const auto list = scanPresets (userPresetFolder());
+    REQUIRE (list.size() == (size_t) ProgramCount + 2);
+    REQUIRE (list[ProgramCount].category == "Djent");
+    REQUIRE (list[ProgramCount + 1].category == "My presets");
+    REQUIRE (filterPresets (list, "djent tight").size() == 1);
+    REQUIRE (filterPresets (list, "").size() == list.size());
+    REQUIRE (currentPreset (list, p) == ProgramCount + 1);
+
+    REQUIRE (loadPresetEntry (p, list[ProgramCount], error));
+    REQUIRE (p.presetName() == "Tight Eight");
+    REQUIRE (std::abs (valueOf (p, Gain) - 77.0f) < 1.0e-3f);
+    REQUIRE (p.canUndo());
+    REQUIRE (loadPresetEntry (p, list[2], error));
+    REQUIRE (p.presetName() == programName (2));
+    REQUIRE (p.presetFile() == juce::File());
+
+    // Names are made legal file names; empty names are refused.
+    REQUIRE (presetFileFor (userPresetFolder(), "  ") == juce::File());
+    REQUIRE (presetFileFor (userPresetFolder(), "a:b/c?d").getFileName() == "cd.strata");
+}
+
+TEST_CASE ("a broken preset file is refused and changes nothing", "[phase4][presets]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    TempPresetFolder folder;
+    StrataProcessor p;
+    edit (p, Gain, 66.0f);
+    const auto file = userPresetFolder().getChildFile ("Broken.strata");
+    file.replaceWithText ("not a preset");
+    juce::String error;
+    REQUIRE_FALSE (p.loadPresetFile (file, error));
+    REQUIRE (error.isNotEmpty());
+    REQUIRE (std::abs (valueOf (p, Gain) - 66.0f) < 1.0e-3f);
 }
