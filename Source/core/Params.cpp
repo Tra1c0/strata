@@ -10,7 +10,7 @@ namespace
 {
 constexpr const char* choices[4][4] = {
     { nullptr, nullptr, nullptr, nullptr }, // pickups come from the profiles
-    { "Vector OD", "Hard clip", "Clean boost", nullptr },
+    { "Vector OD", "Hard clip", "Clean boost", "Jade drive" },
     { "Obsidian HG", "Copper Lead", "Glass Clean", "Capture" },
     { "Grind  /  4x12", "Fire  /  4x12", "Lead  /  2x12", "User IR" },
 };
@@ -36,6 +36,8 @@ const char* option (int param, int index)
         return (index >= 0 && index < 4 && choices[row][index] != nullptr) ? choices[row][index] : "";
     if (param == CabAPhase || param == CabBPhase)
         return index ? "Inverted" : "Normal";
+    if (param == GateKey)
+        return index ? "Enhanced DI" : "Guitar input";
     return index ? "On" : "Off";
 }
 
@@ -56,6 +58,12 @@ std::string format (int param, float value)
     }
     else if (param == CabADelay || param == CabBDelay)
         std::snprintf (text, sizeof text, "%.2f ms", value);
+    else if (param == CompRatio)
+        std::snprintf (text, sizeof text, "%.1f:1", value);
+    else if (param == CompAttack)
+        std::snprintf (text, sizeof text, value < 10 ? "%.1f ms" : "%.0f ms", value);
+    else if (param == Chug)
+        std::snprintf (text, sizeof text, value < 0.05f ? "0.0 dB" : "-%.1f dB", value);
     else if (param == Decay)
         std::snprintf (text, sizeof text, "%.1f s", value);
     else if (d.min < 0)
@@ -82,10 +90,10 @@ Section sectionOf (int param)
         default: break;
     }
     if (param <= Blend) return Section::FX1;
-    if (param <= PedalType) return Section::FX2;
+    if (param <= CompLevel) return Section::FX2;
     if (param <= Master) return Section::Amp;
     if (param <= CabBPhase) return Section::Cab;
-    if (param <= Band8) return Section::EQ;
+    if (param <= ChugFreq) return Section::EQ;
     return Section::FX3;
 }
 

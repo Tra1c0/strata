@@ -133,23 +133,53 @@ Page::Page (int i, StrataProcessor& p, Bindings& b)
             solo.setBounds (951, 393, 124, 39);
             break;
         case 1:
+        {
             addKnobs (bindings, { Threshold, Release, Drive, Tone, Level });
-            for (auto* b2 : { &gate, &boost })
+            std::vector<juce::Component*> gateView;
+            for (auto& k : knobs)
+                gateView.push_back (k.get());
+            for (auto* b2 : { &gate, &gateKey, &boost })
             {
                 b2->setClickingTogglesState (true);
                 addAndMakeVisible (*b2);
+                gateView.push_back (b2);
             }
             bindings.button (Gate, gate);
+            bindings.button (GateKey, gateKey);
             bindings.button (Boost, boost);
             gate.setTooltip (tooltipFor (Gate));
+            gateKey.setTooltip (tooltipFor (GateKey));
             boost.setTooltip (tooltipFor (Boost));
             gate.onStateChange = [this] { gate.setButtonText (gate.getToggleState() ? "GATE ON" : "GATE OFF"); };
+            gateKey.onStateChange = [this] { gateKey.setButtonText (gateKey.getToggleState() ? "KEY DI" : "KEY GUITAR"); };
             boost.onStateChange = [this] { boost.setButtonText (boost.getToggleState() ? "BOOST ON" : "BOOST OFF"); };
             gate.onStateChange();
+            gateKey.onStateChange();
             boost.onStateChange();
-            gate.setBounds (937, 235, 116, 40);
-            boost.setBounds (937, 291, 116, 40);
+            gate.setBounds (937, 205, 116, 40);
+            gateKey.setBounds (937, 253, 116, 40);
+            boost.setBounds (937, 301, 116, 40);
+
+            const size_t first = knobs.size();
+            addKnobsAt (bindings, { { CompThreshold, { 590, 91 } }, { CompRatio, { 792, 91 } }, { CompAttack, { 994, 91 } },
+                                    { CompRelease, { 590, 260 } }, { CompLevel, { 792, 260 } } });
+            std::vector<juce::Component*> compView;
+            for (size_t j = first; j < knobs.size(); ++j)
+                compView.push_back (knobs[j].get());
+            compOn.setClickingTogglesState (true);
+            compOn.setTooltip (tooltipFor (CompOn));
+            bindings.button (CompOn, compOn);
+            compOn.onStateChange = [this] { compOn.setButtonText (compOn.getToggleState() ? "COMP ON" : "COMP OFF"); };
+            compOn.onStateChange();
+            addAndMakeVisible (compOn);
+            compOn.setBounds (937, 235, 116, 40);
+            compView.push_back (&compOn);
+
+            addView ("GATE & DRIVE", 132, gateView);
+            addView ("COMPRESSOR", 132, compView);
+            showView (0);
             break;
+        }
         case 2:
             addKnobs (bindings, { Gain, Bass, Mid, Treble, Presence, Master });
             captureMenu.setComponentID ("captureMenu");
@@ -243,11 +273,32 @@ Page::Page (int i, StrataProcessor& p, Bindings& b)
             };
             addAndMakeVisible (flatten);
             flatten.setBounds (139, 378, 184, 43);
+            {
+                std::vector<juce::Component*> bands, chug;
+                for (auto& f : faders)
+                    bands.push_back (f.get());
+                addKnobsAt (bindings, { { Chug, { 590, 91 } }, { ChugFreq, { 792, 91 } } });
+                for (auto& k : knobs)
+                    chug.push_back (k.get());
+                addView ("BANDS", 92, bands);
+                addView ("CHUG", 92, chug);
+                showView (0);
+            }
             break;
         case 5:
+        {
             addKnobs (bindings, { Chorus, Rate, Delay, TimeMs, Feedback, Reverb });
             mixSlider = std::make_unique<MixSlider> (bindings, Decay, "DECAY");
+            std::vector<juce::Component*> effects { mixSlider.get() }, doubler;
+            for (auto& k : knobs)
+                effects.push_back (k.get());
+            addKnobsAt (bindings, { { Doubler, { 590, 91 } }, { DoublerSpread, { 792, 91 } } });
+            for (size_t j = 6; j < knobs.size(); ++j)
+                doubler.push_back (knobs[j].get());
+            addView ("EFFECTS", 92, effects);
+            addView ("DOUBLER", 92, doubler);
             break;
+        }
         default:
             break;
     }
@@ -255,7 +306,11 @@ Page::Page (int i, StrataProcessor& p, Bindings& b)
     {
         addAndMakeVisible (*mixSlider);
         mixSlider->setTopLeftPosition (508, rowY - 21);
+        if (index == 5) // the view buttons take the start of the row
+            mixSlider->setBounds (705, rowY - 21, 375, 42);
     }
+    if (index == 5)
+        showView (0);
     lastNote = noteText();
 }
 
@@ -301,6 +356,39 @@ void Page::showCabView (int view)
         c.remove.setVisible (shown && processor.hasImpulse (k) && (k == 1 || processor.impulseName (0).isNotEmpty()));
     }
     sourceB.setVisible (view == 2);
+    lastNote = noteText();
+    repaint();
+}
+
+void Page::addView (const juce::String& name, int width, std::vector<juce::Component*> members)
+{
+    const int v = (int) views.size();
+    int x = 505;
+    for (auto& existing : views)
+        x = existing->button.getRight() + 6;
+    auto entry = std::make_unique<PageView> (name);
+    entry->members = std::move (members);
+    auto& b = entry->button;
+    b.setClickingTogglesState (true);
+    b.setRadioGroupId (7400 + index);
+    static constexpr const char* prefixes[] = { "", "fx2View", "", "", "eqView", "postView" };
+    b.setComponentID (juce::String (prefixes[index]) + juce::String (v));
+    b.setTooltip ("Show the " + name.toLowerCase() + " controls");
+    b.onClick = [this, v] { showView (v); };
+    addAndMakeVisible (b);
+    b.setBounds (x, 393, width, 39);
+    views.push_back (std::move (entry));
+}
+
+void Page::showView (int v)
+{
+    view = v;
+    for (int k = 0; k < (int) views.size(); ++k)
+    {
+        views[(size_t) k]->button.setToggleState (k == v, juce::dontSendNotification);
+        for (auto* c : views[(size_t) k]->members)
+            c->setVisible (k == v);
+    }
     lastNote = noteText();
     repaint();
 }
@@ -385,7 +473,7 @@ juce::String Page::noteText() const
 {
     switch (index)
     {
-        case 1: return "Noise gate     /     Overdrive     /     Amp input";
+        case 1: return view == 0 ? "Noise gate   /   Overdrive   /   Amp input" : "Before the gate   /   Stereo linked";
         case 2:
         {
             const int m = (int) bindings.value (Model);
@@ -416,8 +504,8 @@ juce::String Page::noteText() const
             const auto name = processor.impulseName (k);
             return name.isNotEmpty() ? name : "No impulse   /   LOAD IR";
         }
-        case 4: return "Octave bands     /     +/- 12 dB";
-        case 5: return "Reverb time";
+        case 4: return view == 0 ? "Octave bands     /     +/- 12 dB" : "Cuts lows only on loud notes";
+        case 5: return view == 0 ? "" : "Right side   /   Second take";
         default: return {};
     }
 }
@@ -541,7 +629,7 @@ void Page::paintOverChildren (juce::Graphics& g)
     {
         g.setColour (theme::dim.withMultipliedAlpha (dimmedAlpha));
         g.setFont (theme::font (theme::readoutSize, true));
-        g.drawText ("CHORUS    /    DELAY    /    REVERB", 31, 372 - 12, 402, 24, juce::Justification::centred);
+        g.drawText ("CHORUS  /  DELAY  /  REVERB  /  DOUBLER", 31, 372 - 12, 402, 24, juce::Justification::centred);
         g.setColour (theme::ember.withMultipliedAlpha (dimmedAlpha));
         g.setFont (theme::font (theme::noteSize));
         g.drawText ("Stereo", 31, 400 - 12, 402, 24, juce::Justification::centred);
@@ -550,11 +638,11 @@ void Page::paintOverChildren (juce::Graphics& g)
     // Descriptive line in the bottom row.
     struct Note { int x, w; float size; juce::Justification just; };
     const Note notes[] = { { 0, 0, 0, juce::Justification::centred },
-                           { 505, 572, theme::noteLargeSize, juce::Justification::centred },
+                           { 790, 287, theme::noteSize, juce::Justification::centred },
                            { 655, 420, theme::noteSize, juce::Justification::centredLeft },
                            { 811, 266, theme::noteSize, juce::Justification::centredLeft },
-                           { 505, 572, theme::noteSize, juce::Justification::centred },
-                           { 936, 146, theme::noteSize, juce::Justification::centred } };
+                           { 711, 366, theme::noteSize, juce::Justification::centred },
+                           { 711, 366, theme::noteSize, juce::Justification::centred } };
     auto n = notes[index];
     if (index == 3 && useCab.isVisible()) // the cab toggle takes the end of the row
         n = { 811, 126, theme::noteSize, juce::Justification::centredLeft };

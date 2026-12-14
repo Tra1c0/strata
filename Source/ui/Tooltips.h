@@ -27,7 +27,7 @@ inline const char* tooltipFor (int param)
         case Drive: return "Pedal drive.";
         case Tone: return "Pedal brightness.";
         case Level: return "Pedal output into the amp.";
-        case PedalType: return "Pedal in front of the amp.";
+        case PedalType: return "Pedal in front of the amp. Jade drive: mid hump and soft clipping, tightens the low end before high gain.";
         case Gate: return "Noise gate on or off.";
         case Boost: return "Pedal on or off.";
         case Model: return "Amp voicing, or the loaded capture.";
@@ -49,6 +49,17 @@ inline const char* tooltipFor (int param)
         case CabADelay: case CabBDelay: return "Delays this slot, like moving its microphone back. Small values change the tone when both slots play.";
         case CabAPhase: case CabBPhase: return "Inverts this slot. Use it when two microphones cancel each other.";
         case CabBModel: return "Second cabinet, or your own impulse (User IR).";
+        case GateKey: return "What opens the gate: the guitar input, or the enhanced DI after FX 1 (follows its tightness and compression).";
+        case CompOn: return "Compressor before the drive pedal.";
+        case CompThreshold: return "Level above which the compressor works.";
+        case CompRatio: return "How strongly levels above the threshold are reduced.";
+        case CompAttack: return "How fast the compressor reacts. Longer lets the pick attack through.";
+        case CompRelease: return "How fast the compressor lets go.";
+        case CompLevel: return "Compressor output level.";
+        case Chug: return "Dynamic low band: cuts the boom of palm mutes only while they hit. 0 dB = off.";
+        case ChugFreq: return "Centre of the dynamic low band.";
+        case Doubler: return "Adds a second, slightly different take on the right side, like a double-tracked guitar.";
+        case DoublerSpread: return "Delay between the two takes. Longer sounds wider and looser.";
         case Chorus: return "Chorus amount. 0 % = off.";
         case Rate: return "Chorus speed.";
         case Delay: return "Delay amount. 0 % = off.";

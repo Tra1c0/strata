@@ -30,6 +30,11 @@ add_library(strata_core STATIC
     Source/amp/AmpSlot.cpp
     Source/cab/Impulse.cpp
     Source/cab/CabSlot.cpp
+    Source/fx2/Compressor.cpp
+    Source/fx2/JadeDrive.cpp
+    Source/fx2/Fx2Stage.cpp
+    Source/eq/EqStage.cpp
+    Source/fx3/PostStage.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/generated/FactoryProfiles.cpp")
 
 target_include_directories(strata_core PUBLIC Source)
@@ -134,6 +139,7 @@ add_executable(StrataTests
     tests/CaptureTests.cpp
     tests/AmpSlotTests.cpp
     tests/CabTests.cpp
+    tests/Phase3Tests.cpp
     tests/MeasureTests.cpp
     tools/strata-render/Args.cpp)
 

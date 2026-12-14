@@ -39,6 +39,9 @@ private:
     void showCaptureMenu();
     void showCabView (int view);     // 0 = filters, 1 = slot A, 2 = slot B
     void chooseImpulse (int slot);
+    // FX2, EQ and FX3 pages: buttons in the bottom row switch the right-hand grid between views.
+    void addView (const juce::String& name, int width, std::vector<juce::Component*> members);
+    void showView (int view);
 
     int index;
     StrataProcessor& processor;
@@ -62,6 +65,15 @@ private:
     FaceButton viewButtons[3] { FaceButton ("FILTERS"), FaceButton ("SLOT A"), FaceButton ("SLOT B") };
     juce::ComboBox sourceB;
     int cabView = 0;
+    struct PageView
+    {
+        explicit PageView (const juce::String& name) : button (name) {}
+        FaceButton button;
+        std::vector<juce::Component*> members;
+    };
+    std::vector<std::unique_ptr<PageView>> views;
+    int view = 0;
+    FaceButton compOn { "COMP ON" }, gateKey { "KEY GUITAR" };
     std::unique_ptr<juce::FileChooser> chooser;
     juce::String lastNote;
     float dimmedAlpha = 1.0f;

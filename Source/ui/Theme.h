@@ -93,7 +93,6 @@ inline constexpr float categorySize = 11; // label above a selector
 inline constexpr float selectorSize = 16; // selector text
 inline constexpr float buttonSize = 12;   // button labels
 inline constexpr float noteSize = 14;     // descriptive line under the controls
-inline constexpr float noteLargeSize = 15; // descriptive line on FX2
 inline constexpr float logoSize = 24;     // "S T R A T A"
 inline constexpr float presetSize = 15;   // program name
 inline constexpr float labelSize = 12;    // small bold labels: program number, INPUT/OUTPUT, fader bands

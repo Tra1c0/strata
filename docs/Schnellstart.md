@@ -1,9 +1,10 @@
-# Strata – Schnellstart (Stand Phase 2)
+# Strata – Schnellstart (Stand Phase 3)
 
 Strata ist ein Gitarren-Rig mit der festen Kette **FX 1 → FX 2 → AMP → CAB → EQ → FX 3**.
 Dieser Stand baut den Klang des Prototyps 0.2 auf einer neuen Grundlage (JUCE 9) nach. Der neue
 Seit Phase 1 gibt es den DI-Enhancer, seit Phase 2 spielt der Amp-Slot NAM-Captures und die Cab-Sektion
-hat zwei IR-Slots für lange IRs.
+hat zwei IR-Slots für lange IRs. Phase 3 bringt Kompressor, ein drittes Drive-Pedal, das
+CHUG-Band im EQ und einen Doubler.
 
 ## Installieren
 
@@ -64,6 +65,19 @@ hat zwei IR-Slots für lange IRs.
 - Beide IRs werden im Projekt gespeichert.
 - Zwei Mikrofone an derselben Box: A und B mit je einer IR, bei B die Verzögerung oder Phase anpassen,
   bis der Klang voll statt hohl wird.
+
+## Kompressor, Drive, Chug, Doubler (ab Phase 3)
+
+- **FX 2** hat unten zwei Ansichten. **GATE & DRIVE**: Gate, Pedal und Boost wie bisher, dazu
+  **KEY GUITAR / KEY DI**: wonach das Gate öffnet (Gitarreneingang oder angereichertes DI).
+  **COMPRESSOR**: Threshold, Ratio, Attack, Release, Pegel und **COMP ON**. Der Kompressor sitzt vor dem
+  Gate und regelt beide Kanäle gemeinsam.
+- Im Pedal-Auswahlfeld gibt es **Jade drive**: Mittenbuckel-Overdrive vor dem Amp, der tiefe Frequenzen
+  vor der Verzerrung absenkt. Drive, Tone und Level wirken wie bei den anderen Pedalen.
+- **EQ**: Ansicht **CHUG**. Tiefe (0–12 dB) und Frequenz (60–250 Hz) eines Bands, das nur bei lauten
+  tiefen Anschlägen absenkt. Palm Mutes bleiben straff, leise Passagen behalten ihren Bass.
+- **FX 3**: Ansicht **DOUBLER**. Spielt rechts eine leicht verzögerte, schwankende zweite Spur dazu
+  (Menge 0–100 %, Abstand 5–30 ms). Bei DI SOLO ist er aus.
 
 ## Grenzen dieses Stands
 

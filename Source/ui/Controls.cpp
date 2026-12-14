@@ -110,7 +110,8 @@ void MixSlider::resized()
 {
     // Caption 0 ... 86, track 86 ... 334, value 345 ... 422 (relative to x 508 on the canvas);
     // the slider is 8 px wider on each side so the thumb is not clipped at 0 % and 100 %.
-    slider.setBounds (78, 0, 264, getHeight());
+    // Narrower sliders keep the caption and value columns and shorten the track.
+    slider.setBounds (78, 0, getWidth() - 166, getHeight());
 }
 
 void MixSlider::paint (juce::Graphics& g)
@@ -119,6 +120,6 @@ void MixSlider::paint (juce::Graphics& g)
     g.setColour (theme::pale);
     g.drawFittedText (caption, 0, 0, 86, getHeight(), juce::Justification::centredLeft, 1);
     g.setFont (theme::font (theme::mixValueSize, true));
-    g.drawFittedText (format (param, (float) slider.getValue()), 345, 0, 77, getHeight(), juce::Justification::centred, 1);
+    g.drawFittedText (format (param, (float) slider.getValue()), getWidth() - 85, 0, 77, getHeight(), juce::Justification::centred, 1);
 }
 } // namespace strata

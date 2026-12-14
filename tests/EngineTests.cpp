@@ -106,6 +106,12 @@ TEST_CASE ("every parameter changes the sound", "[engine]")
             a[Solo] = b[Solo] = 1;
         if (i >= CabBModel && i <= CabBPhase) // slot B parameters act only while slot B plays
             a[CabBOn] = b[CabBOn] = 1;
+        if (i >= CompThreshold && i <= CompLevel) // compressor settings act only while it is on
+            a[CompOn] = b[CompOn] = 1;
+        if (i == ChugFreq)
+            a[Chug] = b[Chug] = 12;
+        if (i == DoublerSpread)
+            a[Doubler] = b[Doubler] = 100;
         a[(size_t) i] = defs[(size_t) i].min;
         b[(size_t) i] = defs[(size_t) i].max;
         if (i == Cabinet || i == CabBModel)

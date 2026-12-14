@@ -17,12 +17,13 @@ enum Param : int
     Enhance, Pedals, Head, Speaker, Equalizer, Post,
     Source, Target, Match, Tight, Body, Pick, Comp, Refresh, Neural, Blend,
     Gate, Threshold, Release, Boost, Drive, Tone, Level, PedalType,
+    GateKey, CompOn, CompThreshold, CompRatio, CompAttack, CompRelease, CompLevel,
     Model, Gain, Bass, Mid, Treble, Presence, Master,
     Cabinet, LowCut, HighCut, Focus, Room, CabLevel, CabMix, CabWithCapture,
     CabAOn, CabALevel, CabAPan, CabADelay, CabAPhase,
     CabBOn, CabBModel, CabBLevel, CabBPan, CabBDelay, CabBPhase,
-    Band1, Band2, Band3, Band4, Band5, Band6, Band7, Band8,
-    Chorus, Rate, Delay, TimeMs, Feedback, Reverb, Decay,
+    Band1, Band2, Band3, Band4, Band5, Band6, Band7, Band8, Chug, ChugFreq,
+    Chorus, Rate, Delay, TimeMs, Feedback, Reverb, Decay, Doubler, DoublerSpread,
     Count
 };
 
@@ -71,7 +72,15 @@ inline constexpr std::array<Definition, Count> defs {{
     { "pedal_drive", "Drive", "%", 0, 100, 12 },
     { "pedal_tone", "Tone", "%", 0, 100, 62 },
     { "pedal_level", "Level", "dB", -12, 15, 4 },
-    { "pedal_type", "Pedal", "", 0, 2, 0, 2 },
+    { "pedal_type", "Pedal", "", 0, 3, 0, 3 },
+    // Phase 3. Defaults leave the prototype sound unchanged.
+    { "gate_key", "Gate key", "", 0, 1, 0, 1 },          // 0 = guitar input, 1 = enhanced DI
+    { "comp_on", "Compressor", "", 0, 1, 0, 1 },
+    { "comp_threshold", "Comp threshold", "dB", -50, 0, -24 },
+    { "comp_ratio", "Ratio", ":1", 1, 20, 4 },
+    { "comp_attack", "Attack", "ms", 0.1f, 50, 8 },
+    { "comp_release", "Comp release", "ms", 20, 800, 120 },
+    { "comp_level", "Comp level", "dB", -12, 18, 0 },
     { "amp_model", "Amp model", "", 0, 3, 0, 3 },        // 3 = the loaded capture
     { "amp_gain", "Gain", "%", 0, 100, 53 },
     { "amp_bass", "Bass", "dB", -10, 10, -1 },
@@ -107,6 +116,8 @@ inline constexpr std::array<Definition, Count> defs {{
     { "eq_2k5", "2.5 kHz", "dB", -12, 12, 1.5f },
     { "eq_5k", "5 kHz", "dB", -12, 12, -1 },
     { "eq_10k", "10 kHz", "dB", -12, 12, -1 },
+    { "eq_chug", "Chug", "dB", 0, 12, 0 },               // largest cut of the dynamic low band
+    { "eq_chug_freq", "Chug frequency", "Hz", 60, 250, 120 },
     { "chorus_mix", "Chorus", "%", 0, 100, 0 },
     { "chorus_rate", "Rate", "Hz", 0.1f, 5, 0.65f },
     { "delay_mix", "Delay", "%", 0, 100, 0 },
@@ -114,6 +125,8 @@ inline constexpr std::array<Definition, Count> defs {{
     { "delay_feedback", "Feedback", "%", 0, 82, 28 },
     { "reverb_mix", "Reverb", "%", 0, 100, 5 },
     { "reverb_decay", "Decay", "s", 0.3f, 6, 1.2f },
+    { "doubler", "Doubler", "%", 0, 100, 0 },           // before the post effects
+    { "doubler_spread", "Spread", "ms", 5, 30, 14 },
 }};
 
 using Values = std::array<float, Count>;

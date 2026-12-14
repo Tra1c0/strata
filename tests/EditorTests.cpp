@@ -197,4 +197,31 @@ TEST_CASE ("page snapshots", "[.snapshot]")
         out.truncate();
         juce::PNGImageFormat().writeImageToStream (image, out);
     }
+    // Second views of FX2, EQ and FX3.
+    const std::pair<Section, const char*> second[] = { { Section::FX2, "fx2View1" }, { Section::EQ, "eqView1" },
+                                                       { Section::FX3, "postView1" } };
+    for (const auto& [section, id] : second)
+    {
+        editor.showSection (section);
+        std::function<juce::Button* (juce::Component&)> find = [&, id = juce::String (id)] (juce::Component& c) -> juce::Button*
+        {
+            for (auto* d : c.getChildren())
+            {
+                if (auto* b = dynamic_cast<juce::Button*> (d); b != nullptr && b->getComponentID() == id)
+                    return b;
+                if (auto* b = find (*d))
+                    return b;
+            }
+            return nullptr;
+        };
+        auto* button = find (editor);
+        REQUIRE (button != nullptr);
+        button->onClick();
+        editor.refreshFromState();
+        const auto image = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
+        juce::FileOutputStream out (juce::File (dir).getChildFile (juce::String (id) + ".png"));
+        out.setPosition (0);
+        out.truncate();
+        juce::PNGImageFormat().writeImageToStream (image, out);
+    }
 }

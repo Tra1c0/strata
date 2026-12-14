@@ -2,6 +2,9 @@
 
 #include "amp/AmpSlot.h"
 #include "cab/CabSlot.h"
+#include "eq/EqStage.h"
+#include "fx2/Fx2Stage.h"
+#include "fx3/PostStage.h"
 #include "fx1/DiEnhancer.h"
 #include "legacy/LegacyModules.h"
 
@@ -36,15 +39,15 @@ Engine::Engine (IrExchange& impulses, Tuner& t)
     : irs (impulses), tuner (t)
 {
     slots[0] = std::make_unique<fx1::DiEnhancer>();
-    slots[1] = std::make_unique<legacy::LegacyPedals>();
+    slots[1] = std::make_unique<fx2::Fx2Stage>();
     auto ampSlot = std::make_unique<amp::AmpSlot>();
     ampStage = ampSlot.get();
     slots[2] = std::move (ampSlot);
     auto cabSlot = std::make_unique<cab::CabSlot> (irs);
     cabStage = cabSlot.get();
     slots[3] = std::move (cabSlot);
-    slots[4] = std::make_unique<legacy::LegacyEq>();
-    slots[5] = std::make_unique<legacy::LegacyPost>();
+    slots[4] = std::make_unique<eq::EqStage>();
+    slots[5] = std::make_unique<fx3::PostStage>();
 }
 
 Module& Engine::slot (Section section)
@@ -112,7 +115,7 @@ void Engine::process (const Values& requested, const float* inL, const float* in
     // Each stage runs over up to BlockSize samples at once. The control values of every 16-sample
     // chunk are worked out first, so every stage sees the same values as before at the same samples.
     Values snapshots[ChunkPlan::maxChunks];
-    float raw[2][BlockSize], work[2][BlockSize], di[2][BlockSize], detector[BlockSize];
+    float raw[2][BlockSize], work[2][BlockSize], di[2][BlockSize], detector[BlockSize], key[BlockSize];
     for (int pos = 0; pos < n;)
     {
         const int block = std::min (n - pos, BlockSize);
@@ -167,7 +170,14 @@ void Engine::process (const Values& requested, const float* inL, const float* in
         slots[0]->processBlock (work[0], work[1], detector, plan);
         std::copy (work[0], work[0] + block, di[0]);
         std::copy (work[1], work[1] + block, di[1]);
-        slots[1]->processBlock (work[0], work[1], detector, plan);
+        // Gate key per chunk: the guitar input or the enhanced DI after FX1.
+        for (int k = 0, i = 0; k < plan.count; ++k)
+        {
+            const bool fromDi = (*plan.values[k])[GateKey] > 0.5f;
+            for (int end = i + plan.len[k]; i < end; ++i)
+                key[i] = fromDi ? std::max (std::abs (di[0][i]), std::abs (di[1][i])) : detector[i];
+        }
+        slots[1]->processBlock (work[0], work[1], key, plan);
         slots[2]->processBlock (work[0], work[1], detector, plan);
         {
             // A capture that already contains a cabinet replaces the cab stage (decided per chunk).
