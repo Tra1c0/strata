@@ -1,5 +1,7 @@
 # Strata · Übergaben
 
+**Nächster Bauauftrag** [Strata Capture Lab](docs/capture-lab/Bauauftrag.md) · Beginne mit dem Dateiimport und dem [Lückenprotokoll](docs/capture-lab/Lueckenprotokoll.md). Der Auftrag ist geplant. Die Tap- und Host-Programme sind noch nicht Bestandteil von 0.4.3.
+
 Aktueller Einstieg für Gen 2 ist [FX1 Touch](docs/handoff/2026-12-14-touch.md). Dort stehen Änderungen, Reproduktion, Messwerte und offene Punkte. Die lokale Preset-Erzeugung ist unabhängig vom Plugin-Build.
 
 | Stand | Geänderte Bereiche | Details |

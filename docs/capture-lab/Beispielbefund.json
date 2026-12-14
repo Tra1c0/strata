@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "case": "REF-001",
+  "engine": "0.4.3",
+  "mode": "wet_only",
+  "class": "metric",
+  "status": "open",
+  "stage": "analysis",
+  "observation": "Der reine Terzbandvergleich verwechselt zwei bekannte Touch-Einstellungen desselben Rigs auf getrennten Riffabschnitten.",
+  "evidence": [
+    {"measure": "Top-1 bei drei Grundrigs", "value": 15, "unit": "Treffer", "n": 18, "origin": "measured"},
+    {"measure": "Top-1 mit zusätzlicher Touch-Variante", "value": 15, "unit": "Treffer", "n": 24, "origin": "measured"},
+    {"measure": "Top-1 der Touch-100-Klasse", "value": 0, "unit": "Treffer", "n": 6, "origin": "measured"}
+  ],
+  "unknown": ["Eingangspegelkurve aus dem fertigen Track", "Übertragbarkeit auf andere Instrumente", "Musikalische Präferenz"],
+  "alternatives": ["Unterschiedliche Tonlagen zwischen Such- und Testpassagen", "Gleiche Klangfarbe bei verschiedener Dynamik", "Zu wenig Daten für kurze Anschläge"],
+  "next_test": "Auf getrennten Takes den Spektralindex gegen denselben Index mit zeitlichen Merkmalen und einer ausdrücklichen Enthaltung testen. Gepaarte Dynamik nur als separate Kontrollbedingung zulassen.",
+  "acceptance": [
+    "Alle Klassen einzeln auswerten. Enthaltungen separat und im Nenner aller Fälle mitzählen.",
+    "Nur übernehmen, wenn die Touch-Klasse bei gleicher Abdeckung häufiger erkannt wird, die Gesamtzahl falscher Treffer nicht steigt und blinde Hörentscheidungen den Nutzen stützen."
+  ],
+  "limitations": ["Ein Instrument und ein Take mit zeitlich getrennten Fenstern", "Keine unabhängige Produkterprobung", "Keine Aussage über die Originalregler eines fremden Amps"]
+}
