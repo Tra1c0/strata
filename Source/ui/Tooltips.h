@@ -20,6 +20,7 @@ inline const char* tooltipFor (int param)
         case Comp: return "Evens out level differences between notes. 50 % = as the target profile suggests.";
         case Refresh: return "Old strings lose their treble quickly. This holds the treble of each note up for longer.";
         case Neural: return "Adds the prototype's learned treble detail (trained on synthetic data). Lower it if pick noise or hiss gets too strong.";
+        case Touch: return "Opens up the difference between light and hard picking before the amp. Start at 50% with DI compression low. Set input trim first."; 
         case Blend: return "Mix between the original DI and the enhanced DI.";
         case Solo: return "Hear the enhanced DI alone, before gate, pedal and amp.";
         case Threshold: return "Gate opening level. Raise until the pauses are quiet.";

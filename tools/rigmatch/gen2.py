@@ -1,4 +1,4 @@
-"""Generate Strata 0.4.2 v3 presets from local hash-pinned NAMs. No network or audio access."""
+"""Generate Strata 0.4.3 v3 presets from local hash-pinned NAMs. No network or audio access."""
 import argparse
 import hashlib
 import json
@@ -18,8 +18,8 @@ def model_name(capture):
 
 def encode(recipe, rig, trim, models):
     params = {**recipe["common"], **rig["params"], "input": trim}
-    if recipe["version"] != 3 or len(params) != 112 or not all(map(math.isfinite, params.values())):
-        raise ValueError("Expected 112 finite parameters for Strata 0.4.2")
+    if recipe["version"] != 3 or len(params) != 113 or not all(map(math.isfinite, params.values())):
+        raise ValueError("Expected 113 finite parameters for Strata 0.4.3")
     if not -24 <= trim <= 24:
         raise ValueError("Input trim outside -24..24 dB")
     capture = rig.get("capture")
@@ -46,8 +46,11 @@ def encode(recipe, rig, trim, models):
     return b"VC2!" + struct.pack("<I", len(xml)) + xml + b"\0"
 
 
-def build(models, out):
+def build(models, out, touch=0.0):
+    if not 0 <= touch <= 100:
+        raise ValueError("Touch outside 0..100 %")
     recipe = json.loads(RECIPE.read_text(encoding="utf-8"))
+    recipe["common"]["di_touch"] = touch
     # Validate both assets before creating any files. Never overwrite an earlier run.
     files = {out / mode / (name + ".strata"): encode(recipe, rig, trim, models)
              for name, rig in recipe["rigs"].items() for mode, trim in TRIMS.items()}
@@ -65,9 +68,10 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--models", type=Path, default=Path("privat/models"))
     parser.add_argument("--out", type=Path, default=Path("privat/gen2"))
+    parser.add_argument("--touch", type=float, default=0, help="FX1 Touch in percent, default 0")
     args = parser.parse_args()
     try:
-        count = build(args.models, args.out)
+        count = build(args.models, args.out, args.touch)
     except (ValueError, OSError) as exc:
         parser.error(str(exc))
     print(f"{count} presets in {args.out}")

@@ -96,10 +96,11 @@ Page::Page (int i, StrataProcessor& p, Bindings& b)
         {
             selector.setBounds (94, 271, 276, 34);
             choice (targetSelector, Target, 94, 344, 276);
-            dial (Match, 500, 139, 86, 125);
-            dial (Tight, 661, 139, 86, 125);
-            dial (Body, 822, 139, 86, 125);
-            dial (Pick, 983, 139, 86, 125);
+            dial (Match, 472, 139, 80, 116);
+            dial (Tight, 600, 139, 80, 116);
+            dial (Body, 728, 139, 80, 116);
+            dial (Pick, 856, 139, 80, 116);
+            dial (Touch, 984, 139, 80, 116);
             dial (Comp, 500, 294, 86, 125);
             dial (Refresh, 661, 294, 86, 125, "Refresh");
             dial (Neural, 822, 294, 86, 125, "Neural");

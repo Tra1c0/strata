@@ -5,6 +5,7 @@
 #include "fx1/MatchEq.h"
 #include "fx1/PickupSwap.h"
 #include "fx1/StringRefresh.h"
+#include "fx1/Touch.h"
 #include "legacy/LegacyDsp.h"
 
 namespace strata::fx1
@@ -51,6 +52,7 @@ private:
     int fadeSource = 0, fadeTarget = 0;  // profile of the outgoing chain during a cross-fade
     int fadeLeft = 0, fadeLength = 1;
     DesignKey designed[2];
+    TouchResponse touch[2];
     legacy::DILayer neural[2];
     legacy::Biquad edge[2];
 };

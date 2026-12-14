@@ -355,3 +355,58 @@ TEST_CASE ("switching profiles while playing does not click", "[engine][fx1][rev
         REQUIRE (worstSwitched <= 2.0f * worstStatic + 1.0e-3f);
     }
 }
+
+TEST_CASE ("Touch expands playing levels without opening a gate or adding delay", "[engine][fx1][touch]")
+{
+    for (float sr : { 32000.f, 44100.f, 48000.f, 96000.f, 192000.f })
+    {
+        INFO (sr);
+        auto v = defaults();
+        v[Solo] = 1;
+        v[Output] = v[Match] = v[Pick] = v[Comp] = v[Tight] = 0;
+        v[Touch] = 100;
+        auto gain = [&] (float level)
+        {
+            std::vector<float> x ((size_t) (sr * 0.3f));
+            for (size_t i = 0; i < x.size(); ++i)
+                x[i] = level * std::cos (6.28318530718f * 370 * (float) i / sr);
+            const auto y = renderStereo (v, x, 127, sr);
+            REQUIRE (std::abs (y[0]) > 0);
+            double a = 0, b = 0;
+            for (size_t i = x.size() / 2; i < x.size(); ++i)
+            {
+                a += x[i] * x[i];
+                b += y[i] * y[i];
+            }
+            return std::sqrt (b / a);
+        };
+        const double quiet = gain (0.008f), loud = gain (0.2f);
+        REQUIRE (quiet > 0.28);
+        REQUIRE (loud > 1.6 * quiet);
+        REQUIRE (loud < 1.4);
+        REQUIRE (gain (0.0001f) < 1);
+    }
+}
+
+TEST_CASE ("Touch is repeatable across blocks and follows FX1 mix and bypass", "[engine][fx1][touch]")
+{
+    auto v = defaults();
+    v[Solo] = 1;
+    const auto x = responseInput();
+    const auto off = renderStereo (v, x);
+    v[Touch] = 100;
+    const auto on = renderStereo (v, x);
+    REQUIRE (rmsDelta (off, on) > 0.001f);
+    REQUIRE (renderStereo (v, x, 31) == on);
+    REQUIRE (renderStereo (v, x, 512) == on);
+    const std::vector<float> silence (1024);
+    REQUIRE (renderStereo (v, silence) == std::vector<float> (2048));
+    for (auto param : { Enhance, Blend })
+    {
+        auto dry = v;
+        dry[param] = 0;
+        const auto bypassed = renderStereo (dry, x);
+        dry[Touch] = 0;
+        REQUIRE (renderStereo (dry, x) == bypassed);
+    }
+}

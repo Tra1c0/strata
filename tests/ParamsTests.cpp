@@ -9,11 +9,14 @@
 
 using namespace strata;
 
-TEST_CASE ("parameter table has 112 entries", "[params]")
+TEST_CASE ("parameter table has 113 entries", "[params]")
 {
-    REQUIRE (Count == 112);
-    REQUIRE (defs.size() == 112);
+    REQUIRE (Count == 113);
+    REQUIRE (defs.size() == 113);
     REQUIRE (FineFirst == 81);
+    REQUIRE (Touch == 112);
+    REQUIRE (sectionOf (Touch) == Section::FX1);
+    REQUIRE (defaults()[Touch] == 0);
     REQUIRE (sectionOf (FineLast) == Section::EQ);
     REQUIRE (std::string (defs[Input].id) == "input");
     REQUIRE (std::string (defs[Decay].id) == "reverb_decay");

@@ -386,10 +386,38 @@ TEST_CASE ("fine EQ survives project reload and old projects start flat", "[proc
     auto params = root.getChildWithName (p.parameters().state.getType());
     for (int i = FineFirst; i <= FineLast; ++i)
         params.removeChild (params.getChildWithProperty ("id", defs[(size_t) i].id), nullptr);
+    params.removeChild (params.getChildWithProperty ("id", "di_touch"), nullptr);
     REQUIRE (params.getNumChildren() == FineFirst);
     juce::MemoryBlock old;
     juce::AudioProcessor::copyXmlToBinary (*root.createXml(), old);
     p.setStateInformation (old.getData(), (int) old.getSize());
     REQUIRE (valueOf (p, Band1) == Catch::Approx (defs[Band1].def));
     for (int i = FineFirst; i <= FineLast; ++i) REQUIRE (std::abs (valueOf (p, i)) < 1.e-5f);
+}
+
+TEST_CASE ("Touch is bound to the FX1 knob and resets on pre-Touch presets", "[editor][touch]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    StrataEditor editor (p);
+    editor.showSection (Section::FX1);
+    auto* slider = dynamic_cast<juce::Slider*> (locate (editor, "di_touch"));
+    REQUIRE (slider != nullptr);
+    slider->setValue (72.0, juce::sendNotificationSync);
+    REQUIRE (valueOf (p, Touch) == Catch::Approx (72.0));
+    juce::MemoryBlock state;
+    p.getStateInformation (state);
+    slider->setValue (10.0, juce::sendNotificationSync);
+    p.setStateInformation (state.getData(), (int) state.getSize());
+    REQUIRE (valueOf (p, Touch) == Catch::Approx (72.0));
+    auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+    REQUIRE (xml != nullptr);
+    auto root = juce::ValueTree::fromXml (*xml);
+    auto params = root.getChildWithName (p.parameters().state.getType());
+    params.removeChild (params.getChildWithProperty ("id", "di_touch"), nullptr);
+    REQUIRE (params.getNumChildren() == 112);
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary (*root.createXml(), old);
+    REQUIRE (p.loadPreset (old.getData(), (int) old.getSize()));
+    REQUIRE (valueOf (p, Touch) == 0.0f);
 }

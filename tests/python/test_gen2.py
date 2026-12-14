@@ -43,6 +43,7 @@ class Gen2Test(unittest.TestCase):
             self.assertEqual(set(values), ids)
             self.assertEqual(values["input"], gen2.TRIMS[file.parent.name])
             self.assertEqual(values["transpose"], 12)
+            self.assertEqual(values["di_touch"], 0)
             cap = tree.find("Capture")
             if file.stem.startswith("A-"):
                 self.assertIsNone(cap.get("json"))
@@ -50,6 +51,17 @@ class Gen2Test(unittest.TestCase):
                 self.assertEqual(values["amp_model"], 3)
                 self.assertEqual(cap.get("cab"), "1")
                 self.assertEqual(cap.get("json").encode(), self.sample)
+
+    def test_touch_override(self):
+        for invalid in (-1, 101, float("nan")):
+            with self.assertRaises(ValueError):
+                gen2.build(self.root, self.out, invalid)
+        with patch.object(gen2, "RECIPE", self.path):
+            gen2.build(self.root, self.out, 67.5)
+        for file in self.out.glob("*/*.strata"):
+            tree = ET.fromstring(file.read_bytes()[8:-1])
+            param = tree.find("PARAMETERS/PARAM[@id='di_touch']")
+            self.assertEqual(float(param.get("value")), 67.5)
 
     def test_wrong_model_does_not_create_presets(self):
         with self.assertRaisesRegex(ValueError, "SHA-256"):

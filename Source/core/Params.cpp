@@ -100,7 +100,7 @@ Section sectionOf (int param)
         case Post: return Section::FX3;
         default: break;
     }
-    if (param <= Blend) return Section::FX1;
+    if (param <= Blend || param == Touch) return Section::FX1;
     if (param <= CompLevel) return Section::FX2;
     if (param <= Master) return Section::Amp;
     if (param <= CabBPhase) return Section::Cab;

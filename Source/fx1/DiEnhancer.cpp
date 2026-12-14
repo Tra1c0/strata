@@ -45,6 +45,7 @@ void DiEnhancer::prepare (float sampleRate)
         }
     for (int i = 0; i < 2; ++i)
     {
+        touch[i].prepare (sr);
         neural[i] = legacy::DILayer {};
         edge[i] = legacy::Biquad {};
         edge[i].low (10700, sr);
@@ -129,6 +130,7 @@ void DiEnhancer::process (Chunk& chunk, const Values& v)
             float y = chains[c][active].run (in);
             if (fadeLeft > 0)
                 y = mix (chains[c][1 - active].run (in), y, fade);
+            y = touch[c].tick (x, y, v[Touch] * 0.01f);
             chunk.ch[c][i] = mix (x, y, wet);
         }
         if (fadeLeft > 0)

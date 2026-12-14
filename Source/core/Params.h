@@ -27,7 +27,7 @@ enum Param : int
     Transpose,
     // Append only. Existing host and MIDI indices stay fixed.
     FineFirst, FineLast = FineFirst + 30,
-    Count
+    Touch, Count
 };
 
 struct Definition
@@ -163,6 +163,7 @@ inline constexpr std::array<Definition, Count> defs {{
     { "eq31_12500", "Fine 12.5 kHz", "dB", -12, 12, 0 },
     { "eq31_16000", "Fine 16 kHz", "dB", -12, 12, 0 },
     { "eq31_20000", "Fine 20 kHz", "dB", -12, 12, 0 },
+    { "di_touch", "Touch", "%", 0, 100, 0 },
 }};
 
 inline constexpr std::array<double, 31> thirdOctaves {
