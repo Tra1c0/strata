@@ -1,6 +1,7 @@
 #include "ui/Footer.h"
 
 #include "ui/Theme.h"
+#include "ui/Tooltips.h"
 
 namespace strata
 {
@@ -32,13 +33,26 @@ Footer::Footer (StrataProcessor& p, Bindings& bindings_)
     copy.onClick = [this] { processor.copyToOtherSlot(); };
     for (auto* button : { &a, &b, &copy })
         addAndMakeVisible (*button);
-    // The standalone app adds DEMO to the group, so the group moves left to keep it centred.
-    const bool standalone = p.wrapperType == juce::AudioProcessor::wrapperType_Standalone;
-    const int shift = standalone ? -32 : 0;
-    a.setBounds (451 + shift, 21, 48, 37);
-    b.setBounds (504 + shift, 21, 48, 37);
-    copy.setBounds (563 + shift, 21, 102, 37);
 
+    for (int k = 0; k <= defs[Transpose].steps; ++k)
+        transpose.addItem (option (Transpose, k), k + 1);
+    transpose.setTitle ("Transpose");
+    transpose.getProperties().set ("compact", true);
+    transpose.setTooltip (tooltipFor (Transpose));
+    bindings.combo (Transpose, transpose);
+    addAndMakeVisible (transpose);
+
+    // The group sits between the meters (384 ... 739); the standalone app adds DEMO to it.
+    const bool standalone = p.wrapperType == juce::AudioProcessor::wrapperType_Standalone;
+    int x = standalone ? 393 : 425;
+    auto place = [&x] (juce::Component& c, int width, int gap = 8)
+    {
+        c.setBounds (x, 21, width, 37);
+        x += width + gap;
+    };
+    place (a, 44, 5);
+    place (b, 44);
+    place (copy, standalone ? 92 : 102);
     if (standalone)
     {
         demo.setClickingTogglesState (true);
@@ -46,8 +60,9 @@ Footer::Footer (StrataProcessor& p, Bindings& bindings_)
         demo.onClick = [this] { processor.setDemoLoop (demo.getToggleState()); };
         demo.setToggleState (p.demoLoop(), juce::dontSendNotification);
         addAndMakeVisible (demo);
-        demo.setBounds (674 + shift, 21, 64, 37);
+        place (demo, 58);
     }
+    place (transpose, 70);
     updateCompareButtons();
 }
 
@@ -64,6 +79,7 @@ void Footer::setTunerVisible (bool shown)
     tunerShown = shown;
     for (auto* button : { &a, &b, &copy })
         button->setVisible (! shown);
+    transpose.setVisible (! shown);
     if (processor.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
         demo.setVisible (! shown);
     note.clear();

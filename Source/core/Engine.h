@@ -3,6 +3,7 @@
 #include "core/IrExchange.h"
 #include "core/Module.h"
 #include "core/Params.h"
+#include "core/PitchShifter.h"
 #include "core/Tuner.h"
 
 #include <array>
@@ -14,7 +15,7 @@ namespace strata::cab { class CabSlot; }
 
 namespace strata
 {
-// The Strata signal chain: input trim → FX1 → FX2 → Amp → Cab → EQ → (DI solo) → FX3 → output.
+// The Strata signal chain: transpose → input trim → FX1 → FX2 → Amp → Cab → EQ → (DI solo) → FX3 → output.
 // Runs on the audio thread after prepare(); never allocates there.
 class Engine
 {
@@ -43,6 +44,7 @@ private:
     void advance (bool all);
 
     IrExchange& irs;
+    PitchShifter shifter; // Transpose, before everything else
     Tuner& tuner;
     std::array<std::unique_ptr<Module>, 6> slots; // FX1, FX2, Amp, Cab, EQ, FX3
     amp::AmpSlot* ampStage = nullptr;

@@ -38,6 +38,17 @@ const char* option (int param, int index)
         return index ? "Inverted" : "Normal";
     if (param == GateKey)
         return index ? "Enhanced DI" : "Guitar input";
+    if (param == Transpose)
+    {
+        static const auto labels = []
+        {
+            std::array<std::string, 25> l;
+            for (int k = 0; k <= 24; ++k)
+                l[(size_t) k] = k == 12 ? std::string ("0 st") : (k > 12 ? "+" : "") + std::to_string (k - 12) + " st";
+            return l;
+        }();
+        return (index >= 0 && index <= 24) ? labels[(size_t) index].c_str() : "";
+    }
     return index ? "On" : "Off";
 }
 
@@ -77,7 +88,7 @@ std::string format (int param, float value)
 
 Section sectionOf (int param)
 {
-    if (param <= Solo)
+    if (param <= Solo || param == Transpose)
         return Section::Global;
     switch (param)
     {

@@ -63,6 +63,7 @@ void Engine::prepare (float sampleRate)
     smooth = 1 - std::exp (-16 / (.006f * sr));
     for (auto& m : slots)
         m->prepare (sr);
+    shifter.prepare (sr);
 }
 
 void Engine::advance (bool all)
@@ -154,10 +155,13 @@ void Engine::process (const Values& requested, const float* inL, const float* in
         }
 
         for (int k = 0, i = 0; k < plan.count; ++k)
+        {
+            shifter.setSemitones (semitones ((*plan.values[k])[Transpose]));
             for (int end = i + plan.len[k]; i < end; ++i)
             {
-                const float a = sanitize (inL[pos + i]);
-                const float b = inR ? sanitize (inR[pos + i]) : a;
+                float a = sanitize (inL[pos + i]);
+                float b = inR ? sanitize (inR[pos + i]) : a;
+                shifter.process (a, b);
                 raw[0][i] = a;
                 raw[1][i] = b;
                 const float peak = std::max (std::abs (a), std::abs (b)) * chunkIn[k];
@@ -166,6 +170,7 @@ void Engine::process (const Values& requested, const float* inL, const float* in
                 work[0][i] = a * chunkIn[k];
                 work[1][i] = b * chunkIn[k];
             }
+        }
 
         slots[0]->processBlock (work[0], work[1], detector, plan);
         std::copy (work[0], work[0] + block, di[0]);

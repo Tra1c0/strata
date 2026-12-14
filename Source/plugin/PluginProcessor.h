@@ -2,11 +2,14 @@
 
 #include "amp/AmpSlot.h"
 #include "core/Engine.h"
+#include "core/History.h"
 #include "plugin/DemoLoop.h"
 
 #include <juce_audio_processors/juce_audio_processors.h>
 
-class StrataProcessor final : public juce::AudioProcessor
+class StrataProcessor final : public juce::AudioProcessor,
+                              private juce::AudioProcessorParameter::Listener,
+                              public juce::AsyncUpdater
 {
 public:
     StrataProcessor();
@@ -106,11 +109,25 @@ public:
     int activeSlot() const { return slotIndex; }
     void copyToOtherSlot();
 
+    // Undo / redo of parameter values. Each finished edit (a knob drag, a click, a program or
+    // preset change) is one step. Message thread only.
+    void undo();
+    void redo();
+    bool canUndo() const { return history.canUndo(); }
+    bool canRedo() const { return history.canRedo(); }
+    // Records the current values as a step (called after edits without host gestures).
+    void recordHistory();
+
     // Standalone only: replaces the guitar input with the built-in demo phrase.
     void setDemoLoop (bool on) { demoActive.store (on); }
     bool demoLoop() const { return demoActive.load(); }
 
 private:
+    void parameterValueChanged (int, float) override {}
+    void parameterGestureChanged (int, bool starting) override;
+    void handleAsyncUpdate() override;
+    void applyValues (const strata::Values&);
+
     strata::Values currentValues() const;
     void rebuildCapture();
     void rebuildImpulses();
@@ -132,6 +149,8 @@ private:
     std::array<juce::MemoryBlock, 2> slots;
     int slotIndex = 0;
     std::atomic<double> rate { 48000.0 };
+    strata::History history;
+    bool applyingHistory = false;
 
     struct StoredImpulse
     {

@@ -60,6 +60,7 @@ inline const char* tooltipFor (int param)
         case ChugFreq: return "Centre of the dynamic low band.";
         case Doubler: return "Adds a second, slightly different take on the right side, like a double-tracked guitar.";
         case DoublerSpread: return "Delay between the two takes. Longer sounds wider and looser.";
+        case Transpose: return "Shifts the guitar up or down in semitones before the whole chain. Adds about 20 ms of delay while it is not 0.";
         case Chorus: return "Chorus amount. 0 % = off.";
         case Rate: return "Chorus speed.";
         case Delay: return "Delay amount. 0 % = off.";

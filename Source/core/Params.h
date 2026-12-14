@@ -24,6 +24,7 @@ enum Param : int
     CabBOn, CabBModel, CabBLevel, CabBPan, CabBDelay, CabBPhase,
     Band1, Band2, Band3, Band4, Band5, Band6, Band7, Band8, Chug, ChugFreq,
     Chorus, Rate, Delay, TimeMs, Feedback, Reverb, Decay, Doubler, DoublerSpread,
+    Transpose,
     Count
 };
 
@@ -127,7 +128,12 @@ inline constexpr std::array<Definition, Count> defs {{
     { "reverb_decay", "Decay", "s", 0.3f, 6, 1.2f },
     { "doubler", "Doubler", "%", 0, 100, 0 },           // before the post effects
     { "doubler_spread", "Spread", "ms", 5, 30, 14 },
+    // Phase 4. A choice so hosts show semitones: entry 12 is no change, 0 is -12, 24 is +12.
+    { "transpose", "Transpose", "", 0, 24, 12, 24 },
 }};
+
+// Semitones of the Transpose entry.
+inline float semitones (float transposeIndex) { return transposeIndex - 12.0f; }
 
 using Values = std::array<float, Count>;
 

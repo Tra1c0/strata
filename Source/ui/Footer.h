@@ -26,6 +26,7 @@ private:
     Bindings& bindings;
     Knob input, output;
     FaceButton a { "A" }, b { "B" }, copy { "COPY A > B" }, demo { "DEMO" };
+    juce::ComboBox transpose;
     float meterIn = 0, meterOut = 0, lastInput = 0, lastOutput = 0;
     bool tunerShown = false;
     juce::String note;

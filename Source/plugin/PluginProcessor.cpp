@@ -30,11 +30,17 @@ StrataProcessor::StrataProcessor()
         raw[(size_t) i] = state.getRawParameterValue (strata::defs[(size_t) i].id);
     bypass = dynamic_cast<juce::AudioParameterBool*> (state.getParameter ("bypass"));
     engine.prepare (48000.0f); // safe defaults even if a host processes before prepareToPlay
+    for (auto* parameter : getParameters())
+        parameter->addListener (this);
+    history.reset (currentValues());
 }
 
 StrataProcessor::~StrataProcessor()
 {
     alive->store (false); // pending async loads must not touch this instance
+    cancelPendingUpdate();
+    for (auto* parameter : getParameters())
+        parameter->removeListener (this);
 }
 
 strata::Values StrataProcessor::currentValues() const
@@ -112,6 +118,48 @@ void StrataProcessor::setCurrentProgram (int index)
         if (auto* p = state.getParameter (strata::defs[(size_t) i].id))
             p->setValueNotifyingHost (p->convertTo0to1 (values[(size_t) i]));
     program.store (index);
+    recordHistory();
+}
+
+void StrataProcessor::parameterGestureChanged (int, bool starting)
+{
+    // Recorded on the message thread once the edit is finished.
+    if (! starting && ! applyingHistory)
+        triggerAsyncUpdate();
+}
+
+void StrataProcessor::handleAsyncUpdate()
+{
+    history.record (currentValues());
+}
+
+void StrataProcessor::recordHistory()
+{
+    cancelPendingUpdate();
+    history.record (currentValues());
+}
+
+void StrataProcessor::applyValues (const strata::Values& values)
+{
+    const juce::ScopedValueSetter<bool> guard (applyingHistory, true);
+    for (int i = 0; i < strata::Count; ++i)
+        if (auto* p = state.getParameter (strata::defs[(size_t) i].id))
+            if (std::abs (p->getValue() - p->convertTo0to1 (values[(size_t) i])) > 1.0e-6f)
+                p->setValueNotifyingHost (p->convertTo0to1 (values[(size_t) i]));
+}
+
+void StrataProcessor::undo()
+{
+    handleUpdateNowIfNeeded(); // a just finished edit counts before it is undone
+    if (auto values = history.undo())
+        applyValues (*values);
+}
+
+void StrataProcessor::redo()
+{
+    handleUpdateNowIfNeeded();
+    if (auto values = history.redo())
+        applyValues (*values);
 }
 
 bool StrataProcessor::loadImpulse (int slot, const juce::File& file, juce::String& error)
@@ -475,6 +523,7 @@ void StrataProcessor::selectSlot (int slot)
         slots[(size_t) slot] = slots[(size_t) slotIndex];
     if (restoreState (slots[(size_t) slot].getData(), (int) slots[(size_t) slot].getSize()))
         slotIndex = slot;
+    recordHistory();
 }
 
 void StrataProcessor::copyToOtherSlot()
@@ -549,7 +598,11 @@ void StrataProcessor::getStateInformation (juce::MemoryBlock& destData)
 
 void StrataProcessor::setStateInformation (const void* data, int sizeInBytes)
 {
-    restoreState (data, sizeInBytes);
+    if (restoreState (data, sizeInBytes))
+    {
+        cancelPendingUpdate();
+        history.reset (currentValues()); // a loaded project starts without undo steps
+    }
 }
 
 bool StrataProcessor::restoreState (const void* data, int sizeInBytes)

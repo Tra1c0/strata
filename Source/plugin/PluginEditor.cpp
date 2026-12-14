@@ -66,6 +66,22 @@ void StrataEditor::resized()
     processor.editorScale = scale;
 }
 
+bool StrataEditor::keyPressed (const juce::KeyPress& key)
+{
+    const auto mods = key.getModifiers();
+    if (! mods.isCommandDown())
+        return false;
+    const int code = juce::CharacterFunctions::toUpperCase ((juce::juce_wchar) key.getKeyCode());
+    if (code == 'Z' && ! mods.isShiftDown())
+        processor.undo();
+    else if (code == 'Y' || (code == 'Z' && mods.isShiftDown()))
+        processor.redo();
+    else
+        return false;
+    refreshFromState();
+    return true;
+}
+
 void StrataEditor::showSection (Section s)
 {
     const int index = juce::jlimit (0, 5, (int) s - 1);

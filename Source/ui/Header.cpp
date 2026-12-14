@@ -133,8 +133,8 @@ void PresetBar::mouseUp (const juce::MouseEvent& e)
 }
 
 // ------------------------------------------------------------------------------ IconButton
-IconButton::IconButton (const juce::String& name, bool isSave)
-    : juce::Button (name), save (isSave)
+IconButton::IconButton (const juce::String& name, Symbol s)
+    : juce::Button (name), symbol (s)
 {
     setTitle (name);
     setTooltip (name);
@@ -143,10 +143,24 @@ IconButton::IconButton (const juce::String& name, bool isSave)
 
 void IconButton::paintButton (juce::Graphics& g, bool highlighted, bool)
 {
-    g.setColour (highlighted ? theme::ember : theme::dim);
+    const auto colour = highlighted ? theme::ember : theme::dim;
+    g.setColour (isEnabled() ? colour : colour.withMultipliedAlpha (0.35f));
     const float y = (float) getHeight() * 0.5f;
     auto l = [&] (float a, float b, float d, float e) { g.drawLine (a, y + b, d, y + e, 1.55f); };
-    if (! save)
+    if (symbol == Symbol::Undo || symbol == Symbol::Redo)
+    {
+        // A hook-shaped arrow pointing left (undo) or right (redo).
+        const float cx = (float) getWidth() * 0.5f, dir = symbol == Symbol::Undo ? 1.0f : -1.0f;
+        juce::Path hook;
+        hook.startNewSubPath (cx - dir * 5, y - 6);
+        hook.addCentredArc (cx, y + 1, 7, 7, 0, 0, dir * juce::MathConstants<float>::pi);
+        hook.lineTo (cx - dir * 5, y + 8);
+        g.strokePath (hook, juce::PathStrokeType (1.55f));
+        l (cx - dir * 5, -6, cx - dir * 1, -9.5f);
+        l (cx - dir * 5, -6, cx - dir * 1, -2.5f);
+        return;
+    }
+    if (symbol == Symbol::Folder)
     {
         l (10, 8, 10, -8); l (10, -8, 17, -8); l (17, -8, 20, -5); l (20, -5, 29, -5);
         l (29, -5, 29, 8); l (10, 8, 29, 8); l (10, -2, 29, -2);
@@ -168,6 +182,10 @@ Header::Header (StrataProcessor& p, Bindings& bindings)
     addAndMakeVisible (save);
     load.onClick = [this] { loadPreset(); };
     save.onClick = [this] { savePreset(); };
+    for (auto* b : { &undo, &redo })
+        addAndMakeVisible (*b);
+    undo.onClick = [this] { processor.undo(); refresh(); };
+    redo.onClick = [this] { processor.redo(); refresh(); };
 
     tuner.setClickingTogglesState (true);
     tuner.setTooltip ("Tuner. Play one string at a time.");
@@ -201,6 +219,8 @@ Header::Header (StrataProcessor& p, Bindings& bindings)
 
 void Header::resized()
 {
+    undo.setBounds (222, 20, 34, 36);
+    redo.setBounds (258, 20, 34, 36);
     presets.setBounds (301, 17, 404, 42);
     load.setBounds (719, 17, 39, 42);
     save.setBounds (763, 17, 39, 42);
@@ -269,6 +289,8 @@ void Header::refresh()
             repaint();
         }
     }
+    undo.setEnabled (processor.canUndo());
+    redo.setEnabled (processor.canRedo());
     presets.repaint();
 }
 

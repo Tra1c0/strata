@@ -79,6 +79,17 @@ CHUG-Band im EQ und einen Doubler.
 - **FX 3**: Ansicht **DOUBLER**. Spielt rechts eine leicht verzögerte, schwankende zweite Spur dazu
   (Menge 0–100 %, Abstand 5–30 ms). Bei DI SOLO ist er aus.
 
+## Rückgängig und Transpose (ab Phase 4)
+
+- **Pfeile links neben dem Presetnamen** oder **Strg+Z / Strg+Y** (auch Strg+Umschalt+Z): letzten
+  Schritt zurücknehmen oder wiederholen. Ein Schritt ist ein fertiger Regler-Zug, ein Klick oder ein
+  Preset-, Programm- oder A/B-Wechsel. Geladene Captures und IRs gehören nicht dazu. In manchen DAWs
+  fängt die DAW die Tastenkürzel ab; die Pfeile gehen immer.
+- **Auswahlfeld rechts neben COPY** (zeigt „0 st“): verschiebt die Gitarre um −12 bis +12 Halbtöne,
+  vor der ganzen Kette. Solange es nicht auf 0 steht, kommt etwa 25 ms Verzögerung dazu (15–45 ms) und
+  tiefe Töne können leicht schweben. Zum Üben in anderer Stimmung gedacht, nicht als Ersatz für echtes
+  Runterstimmen bei Aufnahmen.
+
 ## Grenzen dieses Stands
 
 - Klang identisch mit dem Prototyp 0.2 (automatisch verglichen), also noch ohne echten Pickup-Bezug.

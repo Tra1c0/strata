@@ -31,15 +31,16 @@ private:
     Zone hover = Zone::None;
 };
 
-// Folder (load) or disk (save) symbol button.
+// Folder (load), disk (save) or curved-arrow (undo, redo) symbol button.
 class IconButton final : public juce::Button
 {
 public:
-    IconButton (const juce::String& name, bool isSave);
+    enum class Symbol { Folder, Disk, Undo, Redo };
+    IconButton (const juce::String& name, Symbol);
     void paintButton (juce::Graphics&, bool highlighted, bool down) override;
 
 private:
-    bool save;
+    Symbol symbol;
 };
 
 // Top bar: logo, programs, load/save, tuner, audio settings (standalone), bypass.
@@ -64,7 +65,8 @@ private:
 
     StrataProcessor& processor;
     PresetBar presets;
-    IconButton load { "Load preset", false }, save { "Save preset", true };
+    IconButton load { "Load preset", IconButton::Symbol::Folder }, save { "Save preset", IconButton::Symbol::Disk },
+               undo { "Undo (Ctrl+Z)", IconButton::Symbol::Undo }, redo { "Redo (Ctrl+Y)", IconButton::Symbol::Redo };
     FaceButton tuner { "TUNER" }, audio { "    AUDIO SET" }, bypass { "BYPASS" };
     std::unique_ptr<juce::FileChooser> chooser;
     bool standalone = false;

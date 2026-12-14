@@ -181,6 +181,11 @@ void StrataLookAndFeel::drawComboBox (juce::Graphics& g, int width, int height, 
 {
     const bool hot = box.isMouseOver (true);
     drawBox (g, { 0, 0, (float) width, (float) height }, theme::selectorFace, hot ? theme::ember : theme::selectorEdge);
+    if (box.getProperties().getWithDefault ("compact", false)) // small footer selector: no disc
+    {
+        drawChevron (g, { (float) width - 14.0f, (float) height * 0.5f }, theme::dim);
+        return;
+    }
     disc (g, { 21.0f, (float) height * 0.5f }, 3, theme::ember);
     drawChevron (g, { (float) width - 23.0f, (float) height * 0.5f }, theme::dim);
 }
@@ -192,6 +197,12 @@ juce::Font StrataLookAndFeel::getComboBoxFont (juce::ComboBox&)
 
 void StrataLookAndFeel::positionComboBoxText (juce::ComboBox& box, juce::Label& label)
 {
+    if (box.getProperties().getWithDefault ("compact", false))
+    {
+        label.setBounds (6, 0, box.getWidth() - 28, box.getHeight());
+        label.setFont (theme::font (theme::labelSize, true));
+        return;
+    }
     label.setBounds (34, 0, box.getWidth() - 70, box.getHeight());
     label.setFont (getComboBoxFont (box));
 }

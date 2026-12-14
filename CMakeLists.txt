@@ -140,6 +140,7 @@ add_executable(StrataTests
     tests/AmpSlotTests.cpp
     tests/CabTests.cpp
     tests/Phase3Tests.cpp
+    tests/Phase4Tests.cpp
     tests/MeasureTests.cpp
     tools/strata-render/Args.cpp)
 

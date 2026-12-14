@@ -16,6 +16,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    bool keyPressed (const juce::KeyPress&) override; // Ctrl+Z undo, Ctrl+Y / Ctrl+Shift+Z redo
 
     void showSection (strata::Section);
     strata::Section currentSection() const;
