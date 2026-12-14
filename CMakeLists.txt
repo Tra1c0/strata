@@ -109,11 +109,13 @@ target_link_libraries(Strata PRIVATE SharedCode juce::juce_recommended_lto_flags
 # Offline renderer
 juce_add_console_app(strata-render PRODUCT_NAME "strata-render")
 target_sources(strata-render PRIVATE tools/strata-render/Main.cpp tools/strata-render/Args.cpp)
-target_compile_definitions(strata-render PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_compile_definitions(strata-render PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0
+    STRATA_VERSION="${PROJECT_VERSION}")
 target_link_libraries(strata-render
     PRIVATE
         strata_core
         juce::juce_audio_formats
+        juce::juce_cryptography
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags)

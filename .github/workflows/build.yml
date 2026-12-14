@@ -95,17 +95,20 @@ jobs:
           }
           Invoke-StrataSetup $setup.FullName
           if (!(Test-Path $app) -or !(Test-Path $plugin)) { throw 'Missing app or VST3' }
-          # Six old backups and a folder that is not a backup: the repair keeps the newest five
-          # backups and leaves anything else in the backup folder alone.
+          # Six old backups, one dated in the future and two folders that are not backups. The repair
+          # keeps its own new backup plus the newest four others and leaves everything else alone.
           $notes = "$backupRoot\Notes"
-          New-Item -ItemType Directory -Force -Path $presetDir,$localDir,$notes | Out-Null
-          foreach ($day in 1..6) {
-            $old = "$backupRoot\2000-01-0${day}_00-00-00"
-            New-Item -ItemType Directory -Force -Path $old | Out-Null
-            Set-Content -LiteralPath "$old\Strata.exe" -Value 'old'
+          $copy = "$backupRoot\2000-01-01_00-00-00 - Kopie"
+          New-Item -ItemType Directory -Force -Path $presetDir,$localDir,$notes,$copy | Out-Null
+          foreach ($name in @(1..6 | ForEach-Object { "2000-01-0${_}_00-00-00" }) + '2099-01-01_00-00-00') {
+            New-Item -ItemType Directory -Force -Path "$backupRoot\$name" | Out-Null
+            Set-Content -LiteralPath "$backupRoot\$name\Strata.exe" -Value 'old'
           }
+          # Without moduleinfo.json the installed bundle looks like the 0.2 prototype: it must be copied whole.
+          Remove-Item -LiteralPath "$bundle\Contents\Resources\moduleinfo.json"
+          $prototype = "$env:CommonProgramFiles\VST3\Strata-0.2.vst3"
           $hashes = @{}
-          foreach ($dir in @($presetDir,$localDir,$appDir,$bundle,$notes)) {
+          foreach ($dir in @($presetDir,$localDir,$appDir,$bundle,$notes,$copy)) {
             $path = Join-Path $dir ("Test-" + [guid]::NewGuid().ToString() + ".strata")
             Set-Content -LiteralPath $path -Value ([guid]::NewGuid().ToString())
             $hashes[$path] = (Get-FileHash -LiteralPath $path).Hash
@@ -119,9 +122,12 @@ jobs:
             (Test-Path "$($_.FullName)\Strata.vst3\Contents\x86_64-win\Strata.vst3")
           }
           if (!$saved) { throw 'Repair did not save both binaries' }
+          $backups = $backups | Where-Object Name -match '^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d(-\d+)?$'
           if ($backups.Count -ne 5) { throw "Expected 5 backups after pruning, found $($backups.Count)" }
-          if ((Test-Path "$backupRoot\2000-01-01_00-00-00") -or (Test-Path "$backupRoot\2000-01-02_00-00-00")) { throw 'Oldest backups were kept' }
-          if (!(Test-Path "$backupRoot\2000-01-03_00-00-00")) { throw 'A newer backup was removed' }
+          foreach ($day in 1..3) { if (Test-Path "$backupRoot\2000-01-0${day}_00-00-00") { throw 'Oldest backups were kept' } }
+          if (!(Test-Path "$backupRoot\2000-01-04_00-00-00") -or !(Test-Path "$backupRoot\2099-01-01_00-00-00")) { throw 'A newer backup was removed' }
+          if (!(Test-Path "$prototype\Contents\x86_64-win\Strata.vst3") -or (Test-Path "$prototype.partial")) { throw 'Prototype copy incomplete' }
+          if (!(Get-ChildItem -LiteralPath $prototype -Recurse -Filter 'Test-*.strata')) { throw 'Prototype copy lost a preset' }
           Invoke-StrataSetup "$appDir\unins000.exe"
           if ((Test-Path $app) -or (Test-Path $plugin)) { throw 'Uninstall incomplete' }
           Test-StrataPresets

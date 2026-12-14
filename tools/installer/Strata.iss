@@ -109,6 +109,7 @@ const
     person using Strata, and that account's local app data is not theirs. }
   BackupRoot = '{commonappdata}\Strata\Backups';
   KeepBackups = 5;
+  ReparsePoint = $400; { FILE_ATTRIBUTE_REPARSE_POINT: junctions and links are never followed or removed }
 var
   Maintenance: TInputOptionWizardPage;
   Uninstaller: String;
@@ -253,7 +254,7 @@ begin
   if not FindFirst(Source + '\*', Find) then exit;
   try
     repeat
-      if (Find.Name <> '.') and (Find.Name <> '..') then
+      if (Find.Name <> '.') and (Find.Name <> '..') and ((Find.Attributes and ReparsePoint) = 0) then
       begin
         if (Find.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0 then
           Result := SaveTree(Source + '\' + Find.Name, Destination + '\' + Find.Name)
@@ -267,16 +268,32 @@ begin
   end;
 end;
 
-{ Names made by PrepareToInstall: yyyy-mm-dd_hh-nn-ss, maybe with -n after it. }
-function IsBackupName(const Name: String): Boolean;
+function IsDigits(const Text: String): Boolean;
+var
+  I: Integer;
 begin
-  Result := (Length(Name) >= 19) and (Name[5] = '-') and (Name[8] = '-') and (Name[11] = '_')
-    and (Name[14] = '-') and (Name[17] = '-') and (StrToIntDef(Copy(Name, 1, 4), 0) >= 2000);
+  Result := Length(Text) > 0;
+  for I := 1 to Length(Text) do
+    if (Text[I] < '0') or (Text[I] > '9') then Result := False;
 end;
 
-{ Keeps the newest backups. Only folders named like a backup are touched; any other
-  file or folder in the backup folder stays. }
-procedure PruneBackups(const Root: String);
+{ Exactly the names PrepareToInstall makes: yyyy-mm-dd_hh-nn-ss, maybe followed by -n.
+  A copy such as "... - Kopie" or any other name is not a backup and stays. }
+function IsBackupName(const Name: String): Boolean;
+begin
+  Result := (Length(Name) >= 19)
+    and IsDigits(Copy(Name, 1, 4)) and (Copy(Name, 5, 1) = '-') and IsDigits(Copy(Name, 6, 2))
+    and (Copy(Name, 8, 1) = '-') and IsDigits(Copy(Name, 9, 2)) and (Copy(Name, 11, 1) = '_')
+    and IsDigits(Copy(Name, 12, 2)) and (Copy(Name, 14, 1) = '-') and IsDigits(Copy(Name, 15, 2))
+    and (Copy(Name, 17, 1) = '-') and IsDigits(Copy(Name, 18, 2));
+  if Result and (Length(Name) > 19) then
+    Result := (Copy(Name, 20, 1) = '-') and IsDigits(Copy(Name, 21, Length(Name) - 20));
+end;
+
+{ Keeps the backup just made and the newest others, KeepBackups in all. Only folders named
+  exactly like a backup are touched; any other file, folder or link in the backup folder stays.
+  The backup just made is never removed, even if a clock or a folder name puts it first. }
+procedure PruneBackups(const Root, Current: String);
 var
   Names: TStringList;
   Find: TFindRec;
@@ -287,14 +304,15 @@ begin
     if FindFirst(Root + '\*', Find) then
     try
       repeat
-        if ((Find.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and IsBackupName(Find.Name) then
+        if ((Find.Attributes and FILE_ATTRIBUTE_DIRECTORY) <> 0) and ((Find.Attributes and ReparsePoint) = 0)
+          and IsBackupName(Find.Name) and (CompareText(Find.Name, Current) <> 0) then
           Names.Add(Find.Name);
       until not FindNext(Find);
     finally
       FindClose(Find);
     end;
     Names.Sort;
-    for I := 0 to Names.Count - 1 - KeepBackups do
+    for I := 0 to Names.Count - KeepBackups do
     begin
       Log('Removing old backup ' + Root + '\' + Names[I]);
       DelTree(Root + '\' + Names[I], True, True, True);
@@ -333,8 +351,14 @@ begin
     if not SaveOne(Bundle + InfoPath, Target + InfoPath) then exit;
     Previous := ExpandConstant('{commoncf64}\VST3\Strata-0.2.vst3');
     if (not FileExists(Bundle + InfoPath)) and (not DirExists(Previous)) and FileExists(Bundle + ModulePath) then
-      if not SaveTree(Bundle, Previous) then exit;
+    begin
+      { Copy under a name no host scans, then rename: a half-made copy never looks like a plugin
+        and is made again on the next run. }
+      if DirExists(Previous + '.partial') then DelTree(Previous + '.partial', True, True, True);
+      if not SaveTree(Bundle, Previous + '.partial') then exit;
+      if not RenameFile(Previous + '.partial', Previous) then exit;
+    end;
   end;
-  if DirExists(Backups) then PruneBackups(ExpandConstant(BackupRoot));
+  if DirExists(Backups) then PruneBackups(ExpandConstant(BackupRoot), ExtractFileName(Backups));
   Result := '';
 end;

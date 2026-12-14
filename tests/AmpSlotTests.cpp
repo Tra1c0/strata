@@ -478,6 +478,32 @@ TEST_CASE ("amp off keeps the capture's latency at other host rates", "[amp][hea
         }
 }
 
+TEST_CASE ("through the whole engine, amp off with a capture is the dry input delayed by its latency", "[amp][head]")
+{
+    // Host blocks above the engine's 256-sample block are split inside the engine.
+    for (double rate : { 44100.0, 48000.0, 96000.0 })
+        for (int block : { 32, 64, 128, 512 })
+        {
+            INFO ("rate " << rate << ", block " << block);
+            TestRig rig;
+            rig.engine.prepare ((float) rate);
+            auto c = example ("wavenet.nam", rate);
+            const int latency = c->latency();
+            rig.engine.amp().captures().post (std::move (c));
+            auto v = flatCapture();
+            v[Head] = 0;
+            v[Enhance] = v[Pedals] = v[Speaker] = v[Equalizer] = v[Post] = 0;
+            v[Input] = v[Output] = 0;
+            const auto in = noiseSignal (12288, 0.08f);
+            std::vector<float> l (in.size()), r (in.size());
+            for (size_t i = 0; i < in.size(); i += (size_t) block)
+                rig.engine.process (v, in.data() + i, nullptr, l.data() + i, r.data() + i,
+                                    (int) std::min<size_t> ((size_t) block, in.size() - i));
+            REQUIRE (sameAfter (l, delayed (in, latency), 4000));
+            REQUIRE (sameAfter (r, delayed (in, latency), 4000));
+        }
+}
+
 TEST_CASE ("switching the amp off and on in capture mode is smooth and exact", "[amp][head]")
 {
     std::vector<float> tone (48000);
@@ -623,4 +649,83 @@ TEST_CASE ("what a capture contains can be set against its file", "[amp][head]")
     REQUIRE (render (0, 0) != render (0, 1)); // file says amp: cab plays
     REQUIRE (render (1, 0) != render (1, 1)); // amp only: cab plays
     REQUIRE (render (2, 0) == render (2, 1)); // full rig: cab skipped
+}
+
+TEST_CASE ("a capture arriving or leaving at a foreign rate does not click while the amp is off", "[amp][head]")
+{
+    // At 44.1 kHz the capture is resampled and has latency; the dry tap must glide to it, not jump.
+    const double rate = 44100;
+    std::vector<float> tone (32768);
+    for (size_t i = 0; i < tone.size(); ++i)
+        tone[i] = 0.3f * (float) std::sin (2 * M_PI * 200.0 * (double) i / rate);
+    const Stereo in { tone, tone };
+    amp::AmpSlot slot;
+    slot.prepare ((float) rate);
+    auto first = example ("wavenet.nam", rate);
+    REQUIRE (first->latency() > 0);
+    auto v = flatCapture();
+    v[Head] = 0;
+    const auto out = runStereo (slot, in, 128, [&] (int i)
+    {
+        if (i == 8192)
+            slot.captures().post (std::move (first));
+        if (i == 20480)
+            slot.unload();
+        return v;
+    });
+    const float steady = maxStep (tone, 1);
+    REQUIRE (maxStep (out.l, 1) <= 1.5f * steady);
+    REQUIRE (maxStep (out.r, 1) <= 1.5f * steady);
+}
+
+TEST_CASE ("switching the amp with a full-rig capture fades the cab in and out", "[amp][head]")
+{
+    auto text = readExample ("lstm.nam");
+    const auto at = text.find ("\"gear_type\": \"amp\"");
+    REQUIRE (at != std::string::npos);
+    text.replace (at, 18, "\"gear_type\": \"full-rig\"");
+    std::vector<float> tone (48000);
+    for (size_t i = 0; i < tone.size(); ++i)
+        tone[i] = 0.1f * (float) std::sin (2 * M_PI * 110.0 * (double) i / 48000.0);
+
+    // head(i) gives the switch position at sample i; cabMode overrides what the capture contains.
+    auto render = [&] (auto head, int cabMode)
+    {
+        TestRig rig;
+        rig.engine.prepare (48000);
+        rig.engine.amp().captures().post (capture (text));
+        rig.engine.amp().setCabOverride (cabMode);
+        auto v = flatCapture();
+        v[Enhance] = v[Pedals] = v[Equalizer] = v[Post] = 0;
+        v[Output] = 0;
+        std::vector<float> l (tone.size()), r (tone.size());
+        for (size_t i = 0; i < tone.size(); i += 128)
+        {
+            v[Head] = head (i);
+            rig.engine.process (v, tone.data() + i, nullptr, l.data() + i, r.data() + i, 128);
+        }
+        return l;
+    };
+    const float on = maxStep (render ([] (size_t) { return 1.0f; }, 0), 4000);
+    const float off = maxStep (render ([] (size_t) { return 0.0f; }, 0), 4000);
+    const float limit = 2 * std::max (on, off);
+    const auto toggled = render ([] (size_t i) { return i >= 16000 && i < 32000 ? 0.0f : 1.0f; }, 0);
+    REQUIRE (maxStep (toggled, 4000) <= limit);
+
+    // Changing what the capture contains while it plays fades as well.
+    TestRig rig;
+    rig.engine.prepare (48000);
+    rig.engine.amp().captures().post (capture (text));
+    auto v = flatCapture();
+    v[Enhance] = v[Pedals] = v[Equalizer] = v[Post] = 0;
+    v[Output] = 0;
+    std::vector<float> l (tone.size()), r (tone.size());
+    for (size_t i = 0; i < tone.size(); i += 128)
+    {
+        if (i == 16000) rig.engine.amp().setCabOverride (1);
+        if (i == 32000) rig.engine.amp().setCabOverride (0);
+        rig.engine.process (v, tone.data() + i, nullptr, l.data() + i, r.data() + i, 128);
+    }
+    const float amponly = maxStep (render ([] (size_t) { return 1.0f; }, 1), 4000);
+    REQUIRE (maxStep (l, 4000) <= 2 * std::max (on, amponly));
 }

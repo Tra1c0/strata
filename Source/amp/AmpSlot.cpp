@@ -26,12 +26,14 @@ void AmpSlot::prepare (float sampleRate)
         line.fill (0.0f);
     dryPos = 0;
     snapHead = true;
+    lagFade = fadeLen; // no tap fade pending; the tap is set below
     // A capture built for another rate would play at the wrong pitch; the processor posts a new one.
     if (current != nullptr && std::abs (current->hostRate() - (double) sr) > 0.5)
     {
         delete current;
         current = nullptr;
     }
+    dryLag = oldLag = latency();
 }
 
 void AmpSlot::configure (const Values& v)
@@ -65,13 +67,26 @@ int AmpSlot::latency() const
 void AmpSlot::delayDry (const float* l, const float* r, float* dl, float* dr, int n)
 {
     const int lag = latency();
+    if (lag != dryLag)
+    {
+        oldLag = dryLag;
+        dryLag = lag;
+        lagFade = 0;
+    }
     for (int i = 0; i < n; ++i)
     {
         dryLine[0][(size_t) dryPos] = l[i];
         dryLine[1][(size_t) dryPos] = r[i];
-        const auto at = (size_t) ((dryPos - lag) & (DelaySize - 1));
+        const auto at = (size_t) ((dryPos - dryLag) & (DelaySize - 1));
         dl[i] = dryLine[0][at];
         dr[i] = dryLine[1][at];
+        if (lagFade < fadeLen)
+        {
+            const auto from = (size_t) ((dryPos - oldLag) & (DelaySize - 1));
+            const float a = (float) ++lagFade / (float) fadeLen;
+            dl[i] = dryLine[0][from] + (dl[i] - dryLine[0][from]) * a;
+            dr[i] = dryLine[1][from] + (dr[i] - dryLine[1][from]) * a;
+        }
         dryPos = (dryPos + 1) & (DelaySize - 1);
     }
 }

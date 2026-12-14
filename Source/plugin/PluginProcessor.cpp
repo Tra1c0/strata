@@ -502,10 +502,10 @@ void StrataProcessor::commitCapture (PreparedCapture prepared, bool selectModel)
         captureMeta = prepared.capture->info();
         quality = prepared.quality;
         if (selectModel)
-        {
             captureCabMode = 0; // a new file: trust what it says until the player overrides it
-            engine.amp().setCabOverride (0);
-        }
+        // The override belongs to this capture: it changes when the capture is handed over, not while
+        // the previous capture is still playing (a restore may take a while to build).
+        engine.amp().setCabOverride (captureCabMode);
         if (std::abs (prepared.capture->hostRate() - engineRate()) > 0.5)
         {
             builtRate = 0; // the sample rate changed while it was being built
@@ -956,13 +956,17 @@ bool StrataProcessor::restoreState (const void* data, int sizeInBytes, bool proj
         interfaceDbu = std::isfinite (dbu) ? juce::jlimit (-20.0, 30.0, dbu) : 12.0;
         quality = capture.isValid() && capture.getProperty ("quality").toString() == "lite" ? strata::amp::Quality::Lite
                                                                                              : strata::amp::Quality::Full;
+        // Applied to the engine with the capture in commitCapture().
         captureCabMode = capture.isValid() ? juce::jlimit (0, 2, (int) capture.getProperty ("cab", 0)) : 0;
-        engine.amp().setCabOverride (captureCabMode);
     }
     const auto json = capture.isValid() ? capture.getProperty ("json").toString() : juce::String();
     juce::String error;
     if (json.isEmpty() || ! loadCaptureText (json, capture.getProperty ("file").toString(), error, false))
+    {
         unloadCapture();
+        const juce::ScopedLock lock (captureLock);
+        engine.amp().setCabOverride (captureCabMode);
+    }
     return true;
 }
 

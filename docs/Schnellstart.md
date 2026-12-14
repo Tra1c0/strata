@@ -15,8 +15,8 @@ CHUG-Band im EQ und einen Doubler.
 - Bei einer erkannten Installation bietet **Strata verwalten** ein Update oder eine Reparatur an.
   Ist schon eine neuere Version installiert, heißt die Option „Auf die ältere Version … zurückgehen“.
   Wähle die Komponenten aus, die du aktualisieren willst. Vor dem Überschreiben sichert der Wizard
-  vorhandene Programmdateien unter `C:\ProgramData\Strata\Backups` und behält die fünf neuesten
-  Sicherungen. Andere Dateien in diesem Ordner bleiben unberührt. Wenn die Sicherung
+  vorhandene Programmdateien unter `C:\ProgramData\Strata\Backups`. Er behält fünf Sicherungen:
+  die neue und die vier jüngsten älteren. Andere Dateien und Ordner dort bleiben unberührt. Wenn die Sicherung
   fehlschlägt, bricht das Setup ab. Der alte Prototyp bleibt beim ersten Wechsel als
   `Strata-0.2.vst3` mit allen seinen Dateien verfügbar, sofern dort noch keine Kopie liegt.
   Sicherungen aus 0.4.1 liegen noch unter `%LOCALAPPDATA%\Strata\Backups` des Kontos,

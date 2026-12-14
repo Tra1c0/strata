@@ -147,6 +147,23 @@ TEST_CASE ("capture resamples a foreign rate", "[capture]")
     REQUIRE (crossings < 1010);
 }
 
+// A copy of a capture with `extra` weights added (or removed when negative), another architecture
+// name, or no config at all: an incomplete or mismatched model must be refused, never read past its end.
+static std::string withWeights (const std::string& text, int extra, const char* architecture = "WaveNet",
+                                bool dropConfig = false)
+{
+    auto j = nlohmann::json::parse (text);
+    auto& w = j["weights"];
+    if (extra < 0)
+        w.erase (w.end() + extra, w.end());
+    for (int i = 0; i < extra; ++i)
+        w.push_back (0.0);
+    j["architecture"] = architecture;
+    if (dropConfig)
+        j.erase ("config");
+    return j.dump();
+}
+
 TEST_CASE ("broken captures are rejected", "[capture]")
 {
     auto text = readText (example ("lstm.nam"));
@@ -155,6 +172,9 @@ TEST_CASE ("broken captures are rejected", "[capture]")
     const std::string inputs[] = {
         "", "{}", "not json", "[1,2,3]", text.substr (0, text.size() / 2), future,
         R"({"version":"0.5.4","architecture":"LSTM","config":{"num_layers":1,"input_size":1,"hidden_size":3},"weights":[0.1,0.2]})",
+        withWeights (readText (example ("wavenet.nam")), -10), withWeights (readText (example ("wavenet.nam")), 10),
+        withWeights (readText (example ("wavenet.nam")), 0, "NotAnArchitecture"),
+        withWeights (readText (example ("wavenet.nam")), 0, "WaveNet", true),
     };
     for (const auto& s : inputs)
     {

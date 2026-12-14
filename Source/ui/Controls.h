@@ -5,7 +5,7 @@
 namespace strata
 {
 // Slider that redraws when keyboard focus arrives or leaves, so the focus ring shows.
-// Ctrl-click resets to the default value, as in the prototype.
+// Ctrl-click or Alt-click resets to the default value, as does a double-click.
 // Every reset and arrow-key step is wrapped as a drag, so the host sees a gesture
 // and the undo history records one step.
 class FocusSlider : public juce::Slider
@@ -24,14 +24,16 @@ public:
     {
         const bool arrow = key == juce::KeyPress::upKey || key == juce::KeyPress::downKey
                         || key == juce::KeyPress::leftKey || key == juce::KeyPress::rightKey;
-        if (! arrow || key.getModifiers().isAnyModifierKeyDown())
-            return juce::Slider::keyPressed (key);
+        if (! arrow || key.getModifiers().isAnyModifierKeyDown() || isMouseButtonDown())
+            return juce::Slider::keyPressed (key); // a mouse drag already owns the gesture
         const ScopedDragNotification drag (*this);
         return juce::Slider::keyPressed (key);
     }
     void mouseDown (const juce::MouseEvent& e) override
     {
-        if (e.mods.isCtrlDown() && isDoubleClickReturnEnabled())
+        // Ctrl-click (as in the prototype) and Alt-click (JUCE's own shortcut) reset through here,
+        // so they count as a reset and form one gesture.
+        if ((e.mods.isCtrlDown() || e.mods.isAltDown()) && isDoubleClickReturnEnabled())
         {
             const juce::ScopedValueSetter<bool> scope (resetting, true);
             const ScopedDragNotification drag (*this);

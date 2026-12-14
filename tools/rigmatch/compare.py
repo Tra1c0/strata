@@ -4,15 +4,24 @@ Every variant renders the same DI passage with the isolated reference settings (
 post FX off, tone stack and master at 0 dB, cab slot A only, mix 100 %, room 0, mic edge 30 % = 0 dB).
 The script writes, under <out>/<run id>/:
 
-  raw/<variant>.wav        engine output, 32-bit float, untouched
+  raw/<variant>.wav        engine output, 32-bit float, untouched (also _noise and _decay passages)
+  raw/<variant>.json       the renderer's log: input, capture and output hashes, every parameter value
+  raw/<variant>-di.wav ... measuring points after FX1, FX2, amp and cab when "taps" is true
   matched/<variant>.flac   same, constant gain to the common integrated loudness, 24 bit
   blind/<code>.flac        the matched files under neutral names (key in blind-key.json)
-  metrics.csv              loudness, true peak, attack, bass decay, dynamics, HF share, noise, runtime
+  metrics.csv              loudness, true peak, attack, bass decay, dynamics, HF share, noise, runtime;
+                           pm_* columns come from the "decay_s" passage (palm mutes with gaps)
   manifest.json            git revision, input hash, model and IR hashes, every parameter, seed
 
 Private DI recordings stay local: nothing here copies audio into the repository.
 
-usage: python -m tools.rigmatch.compare config.json
+usage: python -m tools.rigmatch.compare config.json   (see round-a.example.json)
+
+Config keys: renderer, input (DI file), input_gain_db, passage_s / decay_s / noise_s ([start, end] in
+seconds), out, run_id, block, output_db, target_lufs, seed, taps, captures [{id, path}], cabs (factory
+cabinet indices), gains (amp_gain values: 50 = 0 dB capture trim, 0.4 dB per step), reuse_raw.
+Each capture adds one "nocab" check render at gain 50: if it already sounds like a cabinet, the capture
+includes one. Exit status 0 when the matched loudness spread is <= 0.2 LU and every true peak < -1 dBTP.
 """
 from __future__ import annotations
 
@@ -144,6 +153,15 @@ def measures(di: np.ndarray, y: np.ndarray, fs: float) -> dict:
         below = np.flatnonzero(low[t:limit] < ref - 20)
         if len(below):
             decays.append(below[0] / fs * 1e3)
+    # Low-end articulation between fast notes (palm-mute chugs rarely leave room for a full decay):
+    # how far the <150 Hz envelope falls from just after one onset to just before the next.
+    depths = []
+    for t0, t1 in zip(on[:-1], on[1:]):
+        if t1 - t0 < int(0.060 * fs) or t1 >= len(low):
+            continue
+        peak = np.max(low[t0:t0 + int(0.030 * fs)])
+        dip = np.min(low[t1 - int(0.015 * fs):t1])
+        depths.append(peak - dip)
     spec = np.abs(np.fft.rfft(y * np.hanning(len(y)))) ** 2
     f = np.fft.rfftfreq(len(y), 1 / fs)
     hf = 10 * np.log10(spec[f > 5000].sum() / (spec.sum() + 1e-30) + 1e-30)
@@ -153,6 +171,7 @@ def measures(di: np.ndarray, y: np.ndarray, fs: float) -> dict:
         "attack_db": float(np.median(attack)) if attack else float("nan"),
         "stops": int(len(decays)),
         "bass_decay_ms": float(np.median(decays)) if decays else float("nan"),
+        "lf_depth_db": float(np.median(depths)) if depths else float("nan"),
         "dyn_slope": slope,
         "hf_share_db": float(hf),
         "fizz_ratio_db": float(fizz),
@@ -188,18 +207,42 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def render(binary: Path, src: Path, dst: Path, v: Variant, output_db: float, block: int) -> tuple[dict, float]:
+def reference_params(v: Variant, output_db: float) -> dict:
     params = dict(REFERENCE, amp_gain=v.gain, output=output_db)
     if v.cab is None:
         params["cab_on"] = 0
     else:
         params["cab_model"] = v.cab
-    cmd = [str(binary), str(src), str(dst), "--preset", "0", "--block", str(block), "--capture", str(v.capture)]
+    return params
+
+
+def render(binary: Path, src: Path, dst: Path, v: Variant, output_db: float, block: int,
+           taps: bool = False) -> tuple[dict, float]:
+    """Renders src to dst. The renderer writes dst with .json next to it: hashes and every parameter value."""
+    params = reference_params(v, output_db)
+    cmd = [str(binary), str(src), str(dst), "--preset", "0", "--block", str(block), "--capture", str(v.capture),
+           "--log", str(dst.with_suffix(".json"))]
+    if taps:
+        cmd.append("--taps")
     for k, val in params.items():
         cmd += ["--set", f"{k}={val}"]
     t = time.perf_counter()
     subprocess.run(cmd, check=True, capture_output=True, text=True)
     return params, time.perf_counter() - t
+
+
+def render_log(dst: Path) -> dict:
+    """The renderer's own record of a render, without machine-specific paths."""
+    path = dst.with_suffix(".json")
+    if not path.exists():
+        return {}
+    log = json.loads(path.read_text())
+
+    def strip(entry):
+        if isinstance(entry, dict):
+            return {k: strip(v) for k, v in entry.items() if k != "path"}
+        return entry
+    return strip(log)
 
 
 def main(config_path: str) -> int:
@@ -225,6 +268,9 @@ def main(config_path: str) -> int:
 
     passage_path, passage = excerpt("passage", *cfg["passage_s"])
     noise_path, _ = excerpt("noise", *cfg["noise_s"])
+    # Palm mutes with gaps: attack, bass decay and dynamics are measured here, not on the riff.
+    decay_path, decay = excerpt("decay", *cfg["decay_s"]) if "decay_s" in cfg else (None, None)
+    taps = bool(cfg.get("taps", False))
 
     variants: list[Variant] = []
     for cap in cfg["captures"]:
@@ -241,6 +287,7 @@ def main(config_path: str) -> int:
         "renderer": str(binary), "renderer_sha256": sha256(binary),
         "input": di_path.name, "input_sha256": sha256(di_path), "sample_rate": fs,
         "input_gain_db": cfg.get("input_gain_db", 0.0), "passage_s": cfg["passage_s"], "noise_s": cfg["noise_s"],
+        "decay_s": cfg.get("decay_s"), "reference": REFERENCE,
         "block": block, "output_db": output_db, "target_lufs": cfg.get("target_lufs", -20.0),
         "seed": cfg.get("seed", 20261214),
         "captures": {c["id"]: {"file": Path(c["path"]).name, "sha256": sha256(Path(c["path"]))} for c in cfg["captures"]},
@@ -253,27 +300,34 @@ def main(config_path: str) -> int:
     for v in variants + checks:
         raw = run / "raw" / f"{v.name}.wav"
         noise_raw = run / "raw" / f"{v.name}_noise.wav"
-        if cfg.get("reuse_raw") and raw.exists() and noise_raw.exists():
-            params, secs = dict(REFERENCE, amp_gain=v.gain, output=output_db), float("nan")
-            if v.cab is None:
-                params["cab_on"] = 0
-            else:
-                params["cab_model"] = v.cab
-        else:
-            params, secs = render(binary, passage_path, raw, v, output_db, block)
-            render(binary, noise_path, noise_raw, v, output_db, block)
+        decay_raw = run / "raw" / f"{v.name}_decay.wav"
+        jobs = [(passage_path, raw, taps), (noise_path, noise_raw, False)]
+        if decay_path is not None:
+            jobs.append((decay_path, decay_raw, False))
+        params, secs = reference_params(v, output_db), float("nan")
+        for i, (src, dst, with_taps) in enumerate(jobs):
+            if cfg.get("reuse_raw") and dst.exists() and dst.with_suffix(".json").exists():
+                continue
+            _, t = render(binary, src, dst, v, output_db, block, with_taps)
+            if i == 0:
+                secs = t
         y, _ = sf.read(raw, dtype="float64", always_2d=True)
         y = cut(y)
         yn, _ = sf.read(noise_raw, dtype="float64", always_2d=True)
         yn = cut(yn)
         lufs = integrated_loudness(y, fs)
         m = measures(passage, y[:, 0], fs)
+        if decay_path is not None:
+            yd, _ = sf.read(decay_raw, dtype="float64", always_2d=True)
+            md = measures(decay, cut(yd)[:, 0], fs)
+            m.update({f"pm_{k}": md[k] for k in ("onsets", "attack_db", "stops", "bass_decay_ms", "lf_depth_db",
+                                                 "dyn_slope")})
         rows.append({"variant": v.name, "capture": v.capture.name, "cab": "off" if v.cab is None else v.cab,
                      "amp_gain": v.gain, "trim_db": round((v.gain - 50) * 0.4, 2),
                      "raw_peak_dbfs": float(20 * np.log10(np.max(np.abs(y)) + 1e-30)),
                      "lufs_raw": lufs, "noise_raw_dbfs": float(10 * np.log10(np.mean(yn ** 2) + 1e-30)),
                      "runtime_x_realtime": secs / (len(y) / fs + pre), **m, "_y": y, "check": v.cab is None})
-        manifest["variants"][v.name] = {"params": params, "raw_sha256": sha256(raw)}
+        manifest["variants"][v.name] = {"params": params, "raw_sha256": sha256(raw), "render": render_log(raw)}
         print(f"{v.name}: {lufs:.1f} LUFS raw, attack {m['attack_db']:.1f} dB, fizz {m['fizz_ratio_db']:.1f} dB")
 
     # Common loudness, then lower everything together if a true peak exceeds -1 dBTP.

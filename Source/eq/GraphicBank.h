@@ -116,13 +116,17 @@ public:
                 }
                 chunk.ch[c][i] = (float) x;
             }
-        // A flat band whose remaining state is inaudible becomes a plain wire; configure() drops it.
+        // A flat band whose remaining state is inaudible is cleared and no longer computed.
+        int kept = 0;
         for (int k = 0; k < count; ++k)
         {
             auto& f = filters[(size_t) active[(size_t) k]];
             if (f.ringing && std::max ({ std::abs (f.z1[0]), std::abs (f.z2[0]), std::abs (f.z1[1]), std::abs (f.z2[1]) }) < 1.0e-10)
                 f = {};
+            else
+                active[(size_t) kept++] = active[(size_t) k];
         }
+        count = kept;
     }
 
     // Bands that are computed now (for tests).

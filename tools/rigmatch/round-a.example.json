@@ -1,0 +1,23 @@
+{
+  "renderer": "build/strata-render_artefacts/Release/strata-render",
+  "input": "C:/Recordings/my-di.wav",
+  "input_gain_db": 0.0,
+  "passage_s": [200.0, 230.0],
+  "decay_s": [120.0, 146.0],
+  "noise_s": [5.0, 15.0],
+  "out": "C:/Recordings/rigmatch",
+  "run_id": "round-a",
+  "block": 128,
+  "output_db": -12,
+  "target_lufs": -20,
+  "seed": 20261214,
+  "taps": true,
+  "captures": [
+    { "id": "A", "path": "C:/Captures/first.nam" },
+    { "id": "B", "path": "C:/Captures/second.nam" },
+    { "id": "C", "path": "C:/Captures/third.nam" }
+  ],
+  "cabs": [0, 1],
+  "gains": [20, 35, 50],
+  "reuse_raw": false
+}

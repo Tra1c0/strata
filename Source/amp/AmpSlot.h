@@ -70,6 +70,9 @@ private:
     static constexpr int DelaySize = 8192; // power of two, longer than any capture latency
     std::array<std::array<float, DelaySize>, 2> dryLine {};
     int dryPos = 0;
+    // When the latency changes (a capture arrives, leaves or is replaced), the dry tap moves from
+    // oldLag to dryLag over fadeLen samples instead of jumping.
+    int dryLag = 0, oldLag = 0, lagFade = 0;
     fx1::Biquad bass, mid, treble, presence;
 };
 } // namespace strata::amp

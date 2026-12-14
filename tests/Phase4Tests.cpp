@@ -369,12 +369,23 @@ TEST_CASE ("the guitar input and what a capture contains are kept with the proje
     juce::ScopedJuceInitialiser_GUI gui;
     StrataProcessor p;
     p.setInputChannel (1);
+    juce::String error;
+    REQUIRE (p.loadCapture (juce::File (juce::String (STRATA_NAM_EXAMPLES)).getChildFile ("lstm.nam"), error));
+    p.setCaptureCab (2);
+    REQUIRE (p.captureHasCab());
     juce::MemoryBlock project;
     p.getStateInformation (project);
 
     StrataProcessor q;
     q.setStateInformation (project.getData(), (int) project.getSize());
     REQUIRE (q.inputChannel() == 1);
+    REQUIRE (q.captureCab() == 2);
+    REQUIRE (q.captureHasCab());
+
+    // A newly loaded file starts from what it says again.
+    REQUIRE (q.loadCapture (juce::File (juce::String (STRATA_NAM_EXAMPLES)).getChildFile ("lstm.nam"), error));
+    REQUIRE (q.captureCab() == 0);
+    REQUIRE_FALSE (q.captureHasCab());
 
     // A preset never changes the interface input.
     StrataProcessor other;

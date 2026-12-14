@@ -59,6 +59,7 @@ void Engine::prepare (float sampleRate)
 {
     sr = std::clamp (sampleRate, 32000.f, 192000.f);
     ready = false;
+    cabSnap = true;
     tick = 0;
     smooth = 1 - std::exp (-16 / (.006f * sr));
     for (auto& m : slots)
@@ -178,6 +179,7 @@ void Engine::process (const Values& requested, const float* inL, const float* in
         slots[0]->processBlock (work[0], work[1], detector, plan);
         std::copy (work[0], work[0] + block, di[0]);
         std::copy (work[1], work[1] + block, di[1]);
+        if (tapFunction) tapFunction (tapContext, Tap::Di, work[0], work[1], block);
         // Gate key per chunk: the guitar input or the enhanced DI after FX1.
         for (int k = 0, i = 0; k < plan.count; ++k)
         {
@@ -186,24 +188,49 @@ void Engine::process (const Values& requested, const float* inL, const float* in
                 key[i] = fromDi ? std::max (std::abs (di[0][i]), std::abs (di[1][i])) : detector[i];
         }
         slots[1]->processBlock (work[0], work[1], key, plan);
+        if (tapFunction) tapFunction (tapContext, Tap::Fx2, work[0], work[1], block);
         slots[2]->processBlock (work[0], work[1], detector, plan);
+        if (tapFunction) tapFunction (tapContext, Tap::Amp, work[0], work[1], block);
         {
-            // A capture that already contains a cabinet replaces the cab stage (decided per chunk).
+            // A capture that already contains a cabinet replaces the cab stage (decided per chunk). The cab
+            // always runs, so its state is current, and its output fades in or out over 20 ms, together
+            // with the amp switch or a change of what the capture contains.
             auto& cabStageRef = *slots[3];
+            const float step = 1.0f / (amp::CrossfadeSeconds * sr);
             int offset = 0;
             for (int k = 0; k < plan.count; ++k)
             {
                 const auto& vk = *plan.values[k];
                 if (plan.reconfigure[k])
                     cabStageRef.configure (vk);
-                if (! (ampStage->cabIncluded (vk) && vk[CabWithCapture] < 0.5f))
+                const float skip = ampStage->cabIncluded (vk) && vk[CabWithCapture] < 0.5f ? 1.0f : 0.0f;
+                if (cabSnap)
                 {
-                    Chunk chunk { { work[0] + offset, work[1] + offset }, detector + offset, plan.len[k] };
-                    cabStageRef.process (chunk, vk);
+                    cabSkip = skip;
+                    cabSnap = false;
                 }
-                offset += plan.len[k];
+                const int len = plan.len[k];
+                float before[2][ChunkSize];
+                for (int c = 0; c < 2; ++c)
+                    std::copy (work[c] + offset, work[c] + offset + len, before[c]);
+                Chunk chunk { { work[0] + offset, work[1] + offset }, detector + offset, len };
+                cabStageRef.process (chunk, vk);
+                for (int i = 0; i < len; ++i)
+                {
+                    if (cabSkip != skip)
+                        cabSkip = skip > cabSkip ? std::min (skip, cabSkip + step) : std::max (skip, cabSkip - step);
+                    if (cabSkip == 0.0f)
+                        continue; // the cab alone, unchanged
+                    for (int c = 0; c < 2; ++c)
+                    {
+                        float& y = work[c][offset + i];
+                        y = cabSkip == 1.0f ? before[c][i] : y + (before[c][i] - y) * cabSkip;
+                    }
+                }
+                offset += len;
             }
         }
+        if (tapFunction) tapFunction (tapContext, Tap::Cab, work[0], work[1], block);
         slots[4]->processBlock (work[0], work[1], detector, plan);
         for (int k = 0, i = 0; k < plan.count; ++k)
         {
@@ -237,6 +264,7 @@ void Engine::process (const Values& requested, const float* inL, const float* in
                     outR[pos + i] = y;
             }
         }
+        if (tapFunction) tapFunction (tapContext, Tap::Output, outL + pos, outR ? outR + pos : outL + pos, block);
         pos += block;
     }
 

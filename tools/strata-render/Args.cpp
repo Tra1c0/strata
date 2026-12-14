@@ -36,7 +36,18 @@ std::optional<RenderArgs> parseArgs (int argc, const char* const* argv, std::str
             }
             return std::string (argv[++i]);
         };
-        if (a == "--preset" || a == "--block")
+        if (a == "--taps")
+        {
+            args.taps = true;
+        }
+        else if (a == "--input")
+        {
+            auto value = next();
+            if (! value) return std::nullopt;
+            if (*value != "1" && *value != "2") { error = "--input must be 1 or 2"; return std::nullopt; }
+            args.inputChannel = *value == "2" ? 1 : 0;
+        }
+        else if (a == "--preset" || a == "--block")
         {
             auto value = next();
             int number = 0;
@@ -56,11 +67,11 @@ std::optional<RenderArgs> parseArgs (int argc, const char* const* argv, std::str
                 args.block = number;
             }
         }
-        else if (a == "--ir" || a == "--capture")
+        else if (a == "--ir" || a == "--capture" || a == "--log")
         {
             auto value = next();
             if (! value) return std::nullopt;
-            (a == "--ir" ? args.ir : args.capture) = *value;
+            (a == "--ir" ? args.ir : a == "--capture" ? args.capture : args.log) = *value;
         }
         else if (a == "--set")
         {

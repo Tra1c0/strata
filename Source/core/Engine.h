@@ -45,6 +45,13 @@ public:
     // The cab stage, for handing over impulses.
     cab::CabSlot& cab() { return *cabStage; }
 
+    // Offline diagnostics (strata-render): measuring points after FX1 (the enhanced DI), FX2, the amp,
+    // the cab stage and the output. The function gets each block once per point, both channels.
+    // Set it before processing, never while a host is calling process().
+    enum class Tap { Di, Fx2, Amp, Cab, Output };
+    using TapFunction = void (*) (void* context, Tap point, const float* l, const float* r, int n);
+    void setTap (TapFunction function, void* context) { tapFunction = function; tapContext = context; }
+
 private:
     // Moves the smoothed values one grid step towards the target (only the stepped ones unless `all`).
     void advance (bool all);
@@ -62,5 +69,11 @@ private:
     unsigned tick = 0;
     std::atomic<float> inPeak { 0 }, outPeak { 0 };
     std::atomic<int> inputSelect { 0 };
+    // How much of the cab stage is skipped because the capture already contains a cabinet (0 ... 1),
+    // faded like the amp switch so the cab never cuts in or out. Set at once after prepare().
+    float cabSkip = 0;
+    bool cabSnap = true;
+    TapFunction tapFunction = nullptr;
+    void* tapContext = nullptr;
 };
 } // namespace strata
