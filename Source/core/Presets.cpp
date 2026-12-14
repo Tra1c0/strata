@@ -69,7 +69,7 @@ Values preset (int index)
             else
             {
                 p[Gain] = 42; p[AmpImpact] = 13; p[Gate] = 0; p[Tight] = 12;
-                p[Cabinet] = 2; p[LowCut] = 48; p[Output] = 10; p[Treble] = 3; p[Presence] = 3;
+                p[Cabinet] = 2; p[LowCut] = 48; p[Output] = 5.5f; p[Treble] = 3; p[Presence] = 3;
             }
             break;
         default:

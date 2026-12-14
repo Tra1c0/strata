@@ -435,3 +435,21 @@ TEST_CASE ("Set Input measures exactly four seconds of the selected raw channel"
     REQUIRE (check.read() < 0);
     REQUIRE (InputCheck::trim (.01f) <= 12.f);
 }
+
+TEST_CASE ("Calibrated CC0 phrase stays below the output soft knee in the new factory rigs", "[engine][gen2]")
+{
+    auto x = loadPhrase();
+    float peak = 0;
+    for (float v : x) peak = std::max (peak, std::abs (v));
+    REQUIRE (peak > 0);
+    for (auto& v : x) v *= db (-9.f) / peak;
+    for (int id = 7; id <= 9; ++id)
+    {
+        INFO (programName (id));
+        float high = 0;
+        for (auto v : renderStereo (preset (id), x))
+            high = std::max (high, std::abs (v));
+        REQUIRE (high > .05f);
+        REQUIRE (high < .85f);
+    }
+}
