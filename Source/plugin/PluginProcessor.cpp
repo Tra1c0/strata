@@ -812,7 +812,7 @@ bool StrataProcessor::restoreState (const void* data, int sizeInBytes, bool proj
     const int version = (int) root.getProperty ("version", 0);
     if (! root.hasType (rootType) || version < 1 || version > stateVersion)
         return false;
-    const auto params = root.getChildWithName (state.state.getType());
+    auto params = root.getChildWithName (state.state.getType());
     if (! params.isValid())
         return false;
     const int index = (int) root.getProperty ("program", 0);
@@ -871,6 +871,19 @@ bool StrataProcessor::restoreState (const void* data, int sizeInBytes, bool proj
                 midiMap[(size_t) cc] = i;
     }
 
+    // Older projects have no third-octave entries. Explicit unity prevents
+    // carrying over the previous preset's fine adjustments on state restore.
+    for (int i = strata::FineFirst; i <= strata::FineLast; ++i)
+    {
+        const juce::String id (strata::defs[(size_t) i].id);
+        if (! params.getChildWithProperty ("id", id).isValid())
+        {
+            juce::ValueTree flat ("PARAM");
+            flat.setProperty ("id", id, nullptr);
+            flat.setProperty ("value", 0.0f, nullptr);
+            params.appendChild (flat, nullptr);
+        }
+    }
     state.replaceState (params);
     if (project)
     {

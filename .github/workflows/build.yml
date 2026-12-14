@@ -63,13 +63,46 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $setup = Get-ChildItem tools\installer\Output -Filter 'Strata-Setup-*.exe'
           if (-not $setup) { throw 'no installer built' }
-          # Silent install into this runner, then check the plugin landed and uninstall.
-          $p = Start-Process -FilePath $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
-          if ($p.ExitCode) { throw "installer exit code $($p.ExitCode)" }
-          if (-not (Test-Path "$env:CommonProgramFiles\VST3\Strata.vst3\Contents")) { throw 'VST3 not installed' }
-          if (-not (Test-Path "$env:ProgramFiles\Strata\Strata.exe")) { throw 'app not installed' }
-          $u = Start-Process -FilePath "$env:ProgramFiles\Strata\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -PassThru -Wait
-          if ($u.ExitCode) { throw "uninstaller exit code $($u.ExitCode)" }
+          # Only on this disposable runner. Exercise install, repair and removal.
+          $appDir = "$env:ProgramFiles\Strata"
+          $bundle = "$env:CommonProgramFiles\VST3\Strata.vst3"
+          $app = "$appDir\Strata.exe"
+          $plugin = "$bundle\Contents\x86_64-win\Strata.vst3"
+          $presetDir = Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Strata Presets\CI'
+          $localDir = "$env:LOCALAPPDATA\Strata"
+          $flags = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART')
+          function Invoke-StrataSetup([string]$path) {
+            $process = Start-Process -FilePath $path -ArgumentList $flags -PassThru -Wait
+            if ($process.ExitCode) { throw "Setup exit code $($process.ExitCode)" }
+          }
+          function Test-StrataPresets {
+            foreach ($path in $hashes.Keys) {
+              if ((Get-FileHash -LiteralPath $path -ErrorAction Stop).Hash -ne $hashes[$path]) {
+                throw "Preset modified at $path"
+              }
+            }
+          }
+          Invoke-StrataSetup $setup.FullName
+          if (!(Test-Path $app) -or !(Test-Path $plugin)) { throw 'Missing app or VST3' }
+          New-Item -ItemType Directory -Force -Path $presetDir,$localDir | Out-Null
+          $hashes = @{}
+          foreach ($dir in @($presetDir,$localDir,$appDir,$bundle)) {
+            $path = Join-Path $dir ("Test-" + [guid]::NewGuid().ToString() + ".strata")
+            Set-Content -LiteralPath $path -Value ([guid]::NewGuid().ToString())
+            $hashes[$path] = (Get-FileHash -LiteralPath $path).Hash
+          }
+          Invoke-StrataSetup $setup.FullName
+          Test-StrataPresets
+          if (!(Test-Path $app) -or !(Test-Path $plugin)) { throw 'Repair incomplete' }
+          $backups = Get-ChildItem "$localDir\Backups" -Directory -ErrorAction Stop
+          $saved = $backups | Where-Object {
+            (Test-Path "$($_.FullName)\Strata.exe") -and
+            (Test-Path "$($_.FullName)\Strata.vst3\Contents\x86_64-win\Strata.vst3")
+          }
+          if (!$saved) { throw 'Repair did not save both binaries' }
+          Invoke-StrataSetup "$appDir\unins000.exe"
+          if ((Test-Path $app) -or (Test-Path $plugin)) { throw 'Uninstall incomplete' }
+          Test-StrataPresets
 
       - name: Upload installer
         uses: actions/upload-artifact@v4

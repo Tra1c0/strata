@@ -104,7 +104,7 @@ Section sectionOf (int param)
     if (param <= CompLevel) return Section::FX2;
     if (param <= Master) return Section::Amp;
     if (param <= CabBPhase) return Section::Cab;
-    if (param <= ChugFreq) return Section::EQ;
+    if (param <= ChugFreq || (param >= FineFirst && param <= FineLast)) return Section::EQ;
     return Section::FX3;
 }
 

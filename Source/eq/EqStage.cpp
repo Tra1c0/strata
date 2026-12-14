@@ -17,6 +17,7 @@ void EqStage::prepare (float sampleRate)
 {
     sr = sampleRate;
     bands.prepare (sampleRate);
+    graphic.prepare (sampleRate);
     detectHP = detectLP = bell[0] = bell[1] = legacy::Biquad {};
     env = cutDb = 0;
     attack = 1.0f - std::exp (-1.0f / (0.004f * sr));
@@ -26,8 +27,14 @@ void EqStage::prepare (float sampleRate)
 void EqStage::configure (const Values& v)
 {
     bands.configure (v);
+    graphic.configure (v);
     depth = v[Chug];
     freq = v[ChugFreq];
+    if (v[Equalizer] < 0.5f || depth <= 0.0f)
+    {
+        detectHP = detectLP = bell[0] = bell[1] = legacy::Biquad {};
+        return;
+    }
     // Band-pass detector around the CHUG frequency (half an octave each side).
     detectHP.high (freq * 0.7f, sr);
     detectLP.low (freq * 1.4f, sr);
@@ -36,6 +43,12 @@ void EqStage::configure (const Values& v)
 void EqStage::process (Chunk& chunk, const Values& v)
 {
     bands.process (chunk, v);
+    if (v[Equalizer] < 0.5f)
+    {
+        cutDb = env = 0;
+        return;
+    }
+    graphic.process (chunk);
     if (depth <= 0.0f)
     {
         cutDb = 0;

@@ -1,46 +1,19 @@
 #include "ui/Pages.h"
-
-#include "ui/StrataLookAndFeel.h"
-#include "ui/Theme.h"
+#include "ui/Hardware.h"
+#include "ui/EqualizerPanel.h"
 #include "ui/Tooltips.h"
-
 #include "cab/CabSlot.h"
 #include "fx1/Profile.h"
-
 #include <BinaryData.h>
 
 namespace strata
 {
+using namespace hardware;
 namespace
 {
-// Page geometry on the base canvas, relative to the page's top (y 145).
-constexpr int stageWidth = theme::stageWidth;
-constexpr int pageHeight = theme::footerTop - theme::stageTop;
-constexpr int rowY = 413;       // centre of the bottom control row (558 on the canvas)
-constexpr int dividerY = 369;   // line above the bottom row
-
-constexpr const char* titles[] = { "DI Enhancer", "Drive & Gate", "Amplifier", "Cabinet", "Graphic EQ", "Post FX" };
-constexpr const char* categories[] = { "YOUR PICKUP", "DRIVE PEDAL", "AMP MODEL", "SPEAKER MODEL", "", "" };
+constexpr int mixParams[] = { Doubler, Chorus, Delay, Reverb };
+constexpr const char* titles[] = { "DI ENHANCER", "PRE FX", "AMPLIFIER", "CABINET", "EQUALIZER", "POST FX" };
 constexpr int selectors[] = { Source, PedalType, Model, Cabinet, -1, -1 };
-
-// FX1 stacks two selectors under a smaller picture; the other pages show one large picture.
-const juce::Rectangle<float> fullArt { 13, 76, 435, 276 };
-const juce::Rectangle<float> fx1Art { 88, 64, 287, 182 };
-constexpr int fx1SourceY = 274, fx1TargetY = 362;
-constexpr const char* targetCategory = "TARGET PICKUP";
-
-juce::Image artFor (int index)
-{
-    switch (index)
-    {
-        case 0: return juce::ImageCache::getFromMemory (BinaryData::pickup_png, BinaryData::pickup_pngSize);
-        case 1: return juce::ImageCache::getFromMemory (BinaryData::drive_png, BinaryData::drive_pngSize);
-        case 2: return juce::ImageCache::getFromMemory (BinaryData::amp_png, BinaryData::amp_pngSize);
-        case 3: return juce::ImageCache::getFromMemory (BinaryData::speaker_png, BinaryData::speaker_pngSize);
-        case 5: return juce::ImageCache::getFromMemory (BinaryData::post_png, BinaryData::post_pngSize);
-        default: return {};
-    }
-}
 
 void setParam (Bindings& b, int param, float value)
 {
@@ -51,348 +24,225 @@ void setParam (Bindings& b, int param, float value)
         p->endChangeGesture();
     }
 }
-} // namespace
-
-// -------------------------------------------------------------------------- StageBackdrop
-StageBackdrop::StageBackdrop (juce::Image image, juce::Rectangle<float> bounds)
-    : art (std::move (image)), artBounds (bounds)
-{
-    setInterceptsMouseClicks (false, false);
-    setBufferedToImage (true);
 }
 
-void StageBackdrop::paint (juce::Graphics& g)
+void Page::dial (int param, int x, int y, int diameter, int w, juce::String label)
 {
-    g.setGradientFill (juce::ColourGradient (theme::stageShadeTop, 0, 0, theme::stageShadeBottom, 30, (float) getHeight(), false));
-    g.fillAll();
-    // Fine magnetic field lines around the instrument.
-    for (int j = 0; j < 43; ++j)
-    {
-        juce::Path p;
-        for (int k = 0; k < 94; ++k)
-        {
-            const float x = (float) k * 4.97f, phase = x * 0.0134f;
-            const float y = 350.0f + (float) (j - 21) * 4.5f + 41.0f * std::sin (phase + 0.037f * (float) j)
-                            + 24.0f * std::cos (0.020f * x - 0.045f * (float) j) - 0.13f * (x - 230.0f) - (float) theme::stageTop;
-            if (k == 0) p.startNewSubPath (x, y);
-            else p.lineTo (x, y);
-        }
-        g.setColour (j % 6 ? theme::fieldLine.withAlpha (32 / 255.0f) : theme::fieldAccent.withAlpha (55 / 255.0f));
-        g.strokePath (p, juce::PathStrokeType (1.0f)); // GDI+ drew 0.68 px pens at full 1 px strength
-    }
-    if (art.isValid())
-    {
-        g.setOpacity (1.0f); // drawImage uses the current colour's opacity
-        g.drawImage (art, artBounds, juce::RectanglePlacement::centred);
-    }
+    auto k = std::make_unique<Knob> (bindings, param);
+    k->panel (x, y, diameter, w, label);
+    k->slider.setComponentID (defs[(size_t) param].id);
+    addAndMakeVisible (*k);
+    knobs.push_back (std::move (k));
 }
 
-// ----------------------------------------------------------------------------------- Page
+void Page::stomp (FaceButton& b, int param, int x, int y)
+{
+    b.getProperties().set ("stomp", true);
+    b.setTitle (b.getButtonText() + " on/off");
+    b.setTooltip (tooltipFor (param));
+    b.setComponentID (defs[(size_t) param].id + juce::String ("_switch"));
+    b.setBounds (x - 37, y - 44, 74, 72);
+    if (defs[(size_t) param].steps == 1)
+    {
+        b.setClickingTogglesState (true);
+        bindings.button (param, b);
+    }
+    addAndMakeVisible (b);
+}
+
 Page::Page (int i, StrataProcessor& p, Bindings& b)
-    : index (i), processor (p), bindings (b), backdrop (artFor (i), i == 0 ? fx1Art : fullArt)
+    : index (i), processor (p), bindings (b)
 {
-    setSize (theme::width, pageHeight);
-    addAndMakeVisible (backdrop);
-    backdrop.setBounds (0, 0, stageWidth, pageHeight);
-
-    const int switchParam = sectionSwitch ((Section) (index + 1));
+    setSize (theme::width, theme::footerTop - theme::stageTop);
+    setOpaque (true);
+    const int section = sectionSwitch ((Section) (index + 1));
     power.setTitle (juce::String (titles[index]) + " on/off");
-    power.setTooltip ("Switch this section on or off (right-click its tab does the same)");
-    bindings.button (switchParam, power);
-    addAndMakeVisible (power);
-    power.setBounds (382, 32, 47, 44);
+    power.setTooltip ("Section power. Right-click the section tab to toggle it too.");
+    power.setComponentID (defs[(size_t) section].id);
+    bindings.button (section, power);
+    power.setBounds (20, 12, 39, 38);
+    if (index == 2)
+    {
+        power.getProperties().set ("rocker", true);
+        power.setBounds (925, 273, 44, 69);
+    }
+
+    auto choice = [this] (juce::ComboBox& box, int param, int x, int y, int w)
+    {
+        for (int j = 0; j <= defs[(size_t) param].steps; ++j) box.addItem (option (param, j), j + 1);
+        box.setTitle (defs[(size_t) param].name);
+        box.setComponentID (defs[(size_t) param].id);
+        box.setTooltip (tooltipFor (param));
+        box.getProperties().set ("compact", true);
+        box.setBounds (x, y, w, 34);
+        bindings.combo (param, box);
+        addAndMakeVisible (box);
+    };
+    auto button = [this] (FaceButton& key, int param, int x, int y, int w, int h = 32)
+    {
+        key.setClickingTogglesState (true);
+        key.setComponentID (defs[(size_t) param].id);
+        key.setTooltip (tooltipFor (param));
+        key.setBounds (x, y, w, h);
+        bindings.button (param, key);
+        addAndMakeVisible (key);
+    };
 
     if (selectors[index] >= 0)
-    {
-        const int param = selectors[index];
-        for (int k = 0; k <= defs[(size_t) param].steps; ++k)
-            selector.addItem (option (param, k), k + 1);
-        selector.setTitle (categories[index]);
-        selector.setTooltip (tooltipFor (param));
-        bindings.combo (param, selector);
-        addAndMakeVisible (selector);
-        selector.setBounds (66, index == 0 ? fx1SourceY : 379, 331, 47);
-    }
-
+        choice (selector, selectors[index], 223, 14, 244);
     switch (index)
     {
         case 0:
-            for (int k = 0; k <= defs[Target].steps; ++k)
-                targetSelector.addItem (option (Target, k), k + 1);
-            targetSelector.setTitle (targetCategory);
-            bindings.combo (Target, targetSelector);
-            addAndMakeVisible (targetSelector);
-            targetSelector.setBounds (66, fx1TargetY, 331, 47);
-            addKnobsAt (bindings, { { Match, { 576, 91 } }, { Tight, { 720, 91 } }, { Body, { 864, 91 } }, { Pick, { 1008, 91 } },
-                                    { Comp, { 648, 260 } }, { Refresh, { 792, 260 } }, { Neural, { 936, 260 } } });
-            mixSlider = std::make_unique<MixSlider> (bindings, Blend, "DI MIX");
-            solo.setClickingTogglesState (true);
-            solo.setTooltip ("Hear the enhanced DI alone, before gate, pedal and amp");
-            bindings.button (Solo, solo);
-            addAndMakeVisible (solo);
-            solo.setBounds (951, 393, 124, 39);
+        {
+            selector.setBounds (94, 271, 276, 34);
+            choice (targetSelector, Target, 94, 344, 276);
+            dial (Match, 500, 139, 86, 125);
+            dial (Tight, 661, 139, 86, 125);
+            dial (Body, 822, 139, 86, 125);
+            dial (Pick, 983, 139, 86, 125);
+            dial (Comp, 500, 294, 86, 125);
+            dial (Refresh, 661, 294, 86, 125, "Refresh");
+            dial (Neural, 822, 294, 86, 125, "Neural");
+            dial (Blend, 983, 294, 86, 125, "DI Mix");
+            button (solo, Solo, 956, 14, 123, 34);
             break;
+        }
         case 1:
         {
-            addKnobs (bindings, { Threshold, Release, Drive, Tone, Level });
-            std::vector<juce::Component*> gateView;
-            for (auto& k : knobs)
-                gateView.push_back (k.get());
-            for (auto* b2 : { &gate, &gateKey, &boost })
-            {
-                b2->setClickingTogglesState (true);
-                addAndMakeVisible (*b2);
-                gateView.push_back (b2);
-            }
-            bindings.button (Gate, gate);
-            bindings.button (GateKey, gateKey);
-            bindings.button (Boost, boost);
-            gate.setTooltip (tooltipFor (Gate));
-            gateKey.setTooltip (tooltipFor (GateKey));
-            boost.setTooltip (tooltipFor (Boost));
-            gate.onStateChange = [this] { gate.setButtonText (gate.getToggleState() ? "GATE ON" : "GATE OFF"); };
-            gateKey.onStateChange = [this] { gateKey.setButtonText (gateKey.getToggleState() ? "KEY DI" : "KEY GUITAR"); };
-            boost.onStateChange = [this] { boost.setButtonText (boost.getToggleState() ? "BOOST ON" : "BOOST OFF"); };
-            gate.onStateChange();
+            // Signal order is the same as the processor's: compressor, gate, boost.
+            dial (CompThreshold, 138, 171, 64, 95, "Threshold");
+            dial (CompRatio, 235, 171, 64, 92);
+            dial (CompLevel, 332, 171, 64, 92, "Level");
+            dial (CompAttack, 185, 272, 64, 96);
+            dial (CompRelease, 286, 272, 64, 96, "Release");
+            stomp (compOn, CompOn, 235, 368);
+            dial (Threshold, 498, 183, 85, 115);
+            dial (Release, 622, 183, 85, 115);
+            button (gateKey, GateKey, 486, 279, 148);
+            gateKey.onStateChange = [this] { gateKey.setButtonText (gateKey.getToggleState() ? "KEY   /   DI" : "KEY   /   GUITAR"); };
             gateKey.onStateChange();
-            boost.onStateChange();
-            gate.setBounds (937, 205, 116, 40);
-            gateKey.setBounds (937, 253, 116, 40);
-            boost.setBounds (937, 301, 116, 40);
-
-            const size_t first = knobs.size();
-            addKnobsAt (bindings, { { CompThreshold, { 590, 91 } }, { CompRatio, { 792, 91 } }, { CompAttack, { 994, 91 } },
-                                    { CompRelease, { 590, 260 } }, { CompLevel, { 792, 260 } } });
-            std::vector<juce::Component*> compView;
-            for (size_t j = first; j < knobs.size(); ++j)
-                compView.push_back (knobs[j].get());
-            compOn.setClickingTogglesState (true);
-            compOn.setTooltip (tooltipFor (CompOn));
-            bindings.button (CompOn, compOn);
-            compOn.onStateChange = [this] { compOn.setButtonText (compOn.getToggleState() ? "COMP ON" : "COMP OFF"); };
-            compOn.onStateChange();
-            addAndMakeVisible (compOn);
-            compOn.setBounds (937, 235, 116, 40);
-            compView.push_back (&compOn);
-
-            addView ("GATE & DRIVE", 132, gateView);
-            addView ("COMPRESSOR", 132, compView);
-            showView (0);
+            stomp (gate, Gate, 560, 368);
+            selector.setBounds (802, 88, 173, 34);
+            dial (Drive, 806, 199, 80, 95);
+            dial (Tone, 889, 260, 68, 71);
+            dial (Level, 972, 199, 80, 95);
+            stomp (boost, Boost, 889, 368);
             break;
         }
         case 2:
-            addKnobs (bindings, { Gain, Bass, Mid, Treble, Presence, Master });
+            for (int j = 0; j < 6; ++j) dial (Gain + j, 268 + j * 116, 303, 83, 108);
             captureMenu.setComponentID ("captureMenu");
-            captureMenu.setTooltip ("Load a Neural Amp Modeler capture (.nam), choose its quality and input calibration");
+            captureMenu.setTooltip ("Load a Neural Amp Modeler capture, set quality and input calibration");
             captureMenu.onClick = [this] { showCaptureMenu(); };
+            captureMenu.setBounds (918, 14, 153, 34);
             addAndMakeVisible (captureMenu);
-            captureMenu.setBounds (505, 393, 135, 39);
             break;
         case 3:
         {
-            addKnobs (bindings, { LowCut, HighCut, Focus, Room, CabLevel, CabMix });
-            for (auto& k : knobs)
-                filterKnobs.push_back (k.get());
-            // Two impulse slots, each on its own view of the knob grid.
-            const int slotParams[2][5] = { { CabALevel, CabAPan, CabADelay, CabAOn, CabAPhase },
-                                           { CabBLevel, CabBPan, CabBDelay, CabBOn, CabBPhase } };
+            selector.setBounds (61, 110, 269, 34);
+            choice (sourceB, CabBModel, 790, 110, 269);
             for (int k = 0; k < 2; ++k)
             {
-                auto& c = cabSlots[k];
-                const size_t first = knobs.size();
-                addKnobsAt (bindings, { { slotParams[k][0], { 590, 91 } }, { slotParams[k][1], { 792, 91 } },
-                                        { slotParams[k][2], { 994, 91 } } });
-                for (size_t j = first; j < knobs.size(); ++j)
-                    c.knobs.push_back (knobs[j].get());
-                const char* slotName = k == 0 ? "A" : "B";
-                c.on.setClickingTogglesState (true);
-                c.on.setTooltip (tooltipFor (slotParams[k][3]));
-                bindings.button (slotParams[k][3], c.on);
-                c.on.onStateChange = [&c, slotName]
-                { c.on.setButtonText (juce::String ("SLOT ") + slotName + (c.on.getToggleState() ? " ON" : " OFF")); };
-                c.phase.setClickingTogglesState (true);
-                c.phase.setTooltip (tooltipFor (slotParams[k][4]));
-                bindings.button (slotParams[k][4], c.phase);
-                c.phase.onStateChange = [&c] { c.phase.setButtonText (c.phase.getToggleState() ? "PHASE INVERTED" : "PHASE NORMAL"); };
-                c.load.setTooltip ("Load your own impulse into this slot (WAV, AIFF or FLAC, any sample rate, up to 1 s)");
-                c.load.onClick = [this, k] { chooseImpulse (k); };
-                c.remove.setTooltip ("Remove this slot's own impulse");
-                c.remove.onClick = [this, k] { processor.unloadImpulse (k); refresh(); repaint(); };
-                c.on.onStateChange();
-                c.phase.onStateChange();
-                for (auto* b2 : { &c.on, &c.phase, &c.load, &c.remove })
-                    addChildComponent (*b2);
-                c.on.setBounds (505, 215, 135, 40);
-                c.phase.setBounds (655, 215, 160, 40);
-                c.load.setBounds (505, 275, 135, 40);
-                c.remove.setBounds (655, 275, 135, 40);
+                auto& slot = cabSlots[k];
+                const int x = k == 0 ? 61 : 790;
+                const int level = k == 0 ? CabALevel : CabBLevel;
+                dial (level, x + 43, 196, 74, 88, "Level");
+                dial (level + 1, x + 134, 196, 74, 88, "Pan");
+                dial (level + 2, x + 225, 196, 74, 88, "Delay");
+                button (slot.on, k == 0 ? CabAOn : CabBOn, x, 66, 116);
+                slot.on.onStateChange = [&slot, k]
+                {
+                    slot.on.setButtonText (juce::String (k == 0 ? "A  /  " : "B  /  ") + (slot.on.getToggleState() ? "ON" : "OFF"));
+                };
+                button (slot.phase, k == 0 ? CabAPhase : CabBPhase, x + 128, 66, 141);
+                slot.phase.onStateChange = [&slot] { slot.phase.setButtonText (slot.phase.getToggleState() ? "PHASE INV" : "PHASE +"); };
+                slot.on.onStateChange();
+                slot.phase.onStateChange();
+                slot.load.setBounds (x, 273, 122, 33);
+                slot.remove.setBounds (x + 133, 273, 136, 33);
+                slot.load.setTooltip ("Choose a WAV, AIFF or FLAC impulse");
+                slot.load.onClick = [this, k] { chooseImpulse (k); };
+                slot.remove.onClick = [this, k] { processor.unloadImpulse (k); refresh(); repaint(); };
+                addAndMakeVisible (slot.load);
+                addChildComponent (slot.remove);
             }
-            for (int m = 0; m <= defs[CabBModel].steps; ++m)
-                sourceB.addItem (option (CabBModel, m), m + 1);
-            sourceB.setTitle ("Slot B cabinet");
-            sourceB.setTooltip (tooltipFor (CabBModel));
-            bindings.combo (CabBModel, sourceB);
-            addChildComponent (sourceB);
-            sourceB.setBounds (830, 215, 250, 40);
-
-            for (int v = 0; v < 3; ++v)
-            {
-                auto& b2 = viewButtons[v];
-                b2.setClickingTogglesState (true);
-                b2.setRadioGroupId (7301);
-                b2.setComponentID (juce::String ("cabView") + juce::String (v));
-                b2.setTooltip (v == 0 ? "Filters and room after both slots" : v == 1 ? "Impulse slot A" : "Impulse slot B");
-                b2.onClick = [this, v] { showCabView (v); };
-                addAndMakeVisible (b2);
-                b2.setBounds (505 + v * 98, 393, 92, 39);
-            }
-            useCab.setClickingTogglesState (true);
-            useCab.setTooltip (tooltipFor (CabWithCapture));
-            bindings.button (CabWithCapture, useCab);
+            dial (LowCut, 135, 391, 58, 124);
+            dial (HighCut, 305, 391, 58, 124);
+            dial (Focus, 475, 391, 58, 124);
+            dial (Room, 645, 391, 58, 124);
+            dial (CabLevel, 815, 391, 58, 124);
+            dial (CabMix, 985, 391, 58, 124);
+            button (useCab, CabWithCapture, 900, 9, 167);
             useCab.onStateChange = [this] { useCab.setButtonText (useCab.getToggleState() ? "EXTRA CAB ON" : "EXTRA CAB OFF"); };
             useCab.onStateChange();
-            addChildComponent (useCab); // only shown when the capture already contains a cab
-            useCab.setBounds (945, 393, 135, 39);
+            for (int v = 0; v < 3; ++v)
+            {
+                auto& key = viewButtons[v];
+                key.setBounds (481 + v * 55, 9, 49, 31);
+                key.setComponentID ("cabView" + juce::String (v));
+                key.setTooltip (v == 0 ? "Focus on the shared microphone" : "Highlight impulse source and controls");
+                key.setClickingTogglesState (true);
+                key.onClick = [this, v] { showCabView (v); };
+                addAndMakeVisible (key);
+            }
             showCabView (0);
             break;
         }
         case 4:
-            for (int k = 0; k < 8; ++k)
-            {
-                auto f = std::make_unique<Fader> (bindings, Band1 + k);
-                f->setTopLeftPosition (536 + k * 73 - 37, 196 - theme::stageTop);
-                f->slider.onValueChange = [this, raw = f.get()] { raw->repaint(); repaint (0, 0, stageWidth, pageHeight); };
-                addAndMakeVisible (*f);
-                faders.push_back (std::move (f));
-            }
-            flatten.setTooltip ("Set all bands to 0 dB");
-            flatten.onClick = [this]
-            {
-                for (int k = 0; k < 8; ++k)
-                    setParam (bindings, Band1 + k, 0.0f);
-            };
-            addAndMakeVisible (flatten);
-            flatten.setBounds (139, 378, 184, 43);
-            {
-                std::vector<juce::Component*> bands, chug;
-                for (auto& f : faders)
-                    bands.push_back (f.get());
-                addKnobsAt (bindings, { { Chug, { 590, 91 } }, { ChugFreq, { 792, 91 } } });
-                for (auto& k : knobs)
-                    chug.push_back (k.get());
-                addView ("BANDS", 92, bands);
-                addView ("CHUG", 92, chug);
-                showView (0);
-            }
+            equalizer = std::make_unique<EqualizerPanel> (bindings);
+            equalizer->setBounds (getLocalBounds());
+            addAndMakeVisible (*equalizer);
             break;
         case 5:
         {
-            addKnobs (bindings, { Chorus, Rate, Delay, TimeMs, Feedback, Reverb });
-            mixSlider = std::make_unique<MixSlider> (bindings, Decay, "DECAY");
-            std::vector<juce::Component*> effects { mixSlider.get() }, doubler;
-            for (auto& k : knobs)
-                effects.push_back (k.get());
-            addKnobsAt (bindings, { { Doubler, { 590, 91 } }, { DoublerSpread, { 792, 91 } } });
-            for (size_t j = 6; j < knobs.size(); ++j)
-                doubler.push_back (knobs[j].get());
-            addView ("EFFECTS", 92, effects);
-            addView ("DOUBLER", 92, doubler);
+            constexpr int x[] = { 161, 423, 692, 960 };
+            dial (Doubler, x[0] - 50, 201, 77, 95, "Mix");
+            dial (DoublerSpread, x[0] + 50, 201, 77, 95);
+            dial (Chorus, x[1] - 50, 201, 77, 95, "Mix");
+            dial (Rate, x[1] + 50, 201, 77, 95);
+            dial (Delay, x[2] - 53, 170, 63, 94, "Mix");
+            dial (TimeMs, x[2] + 53, 170, 63, 94);
+            dial (Feedback, x[2], 266, 63, 96);
+            dial (Reverb, x[3] - 50, 201, 77, 95, "Mix");
+            dial (Decay, x[3] + 50, 201, 77, 95);
+            for (int k = 0; k < 4; ++k)
+            {
+                stomp (effects[k], mixParams[k], x[k], 368);
+                effects[k].setTooltip ("Bypass this effect or recall its last non-zero mix");
+                effects[k].onClick = [this, k]
+                {
+                    const auto amount = bindings.value (mixParams[k]);
+                    if (amount > 0) savedMix[(size_t) k] = amount;
+                    setParam (bindings, mixParams[k], amount > 0 ? 0.f : savedMix[(size_t) k]);
+                    updateFootswitches();
+                };
+            }
             break;
         }
-        default:
-            break;
+        default: break;
     }
-    if (mixSlider != nullptr)
-    {
-        addAndMakeVisible (*mixSlider);
-        mixSlider->setTopLeftPosition (508, rowY - 21);
-        if (index == 5) // the view buttons take the start of the row
-            mixSlider->setBounds (705, rowY - 21, 375, 42);
-    }
-    if (index == 5)
-        showView (0);
-    lastNote = noteText();
+    addAndMakeVisible (power);
+    refresh();
 }
 
-void Page::addKnobsAt (Bindings& b, std::initializer_list<std::pair<int, juce::Point<int>>> placed)
+Page::~Page() { endMic(); }
+
+void Page::updateFootswitches()
 {
-    for (const auto& [param, centre] : placed)
+    for (int k = 0; k < 4; ++k)
     {
-        auto knob = std::make_unique<Knob> (b, param);
-        knob->placeAt (centre);
-        addAndMakeVisible (*knob);
-        knobs.push_back (std::move (knob));
+        const auto mixValue = bindings.value (mixParams[k]);
+        if (mixValue > 0.f) savedMix[(size_t) k] = mixValue;
+        effects[k].setToggleState (mixValue > 0.f, juce::dontSendNotification);
     }
 }
 
-void Page::addKnobs (Bindings& b, std::initializer_list<int> params)
+void Page::showCabView (int v)
 {
-    int i = 0;
-    for (int param : params)
-    {
-        auto knob = std::make_unique<Knob> (b, param);
-        knob->placeAt ({ 590 + 202 * (i % 3), 91 + (i / 3) * 169 });
-        addAndMakeVisible (*knob);
-        knobs.push_back (std::move (knob));
-        ++i;
-    }
-}
-
-void Page::showCabView (int view)
-{
-    cabView = view;
-    viewButtons[view].setToggleState (true, juce::dontSendNotification);
-    for (auto* k : filterKnobs)
-        k->setVisible (view == 0);
-    for (int k = 0; k < 2; ++k)
-    {
-        auto& c = cabSlots[k];
-        const bool shown = view == k + 1;
-        for (auto* knob : c.knobs)
-            knob->setVisible (shown);
-        c.on.setVisible (shown);
-        c.phase.setVisible (shown);
-        c.load.setVisible (shown);
-        c.remove.setVisible (shown && processor.hasImpulse (k) && (k == 1 || processor.impulseName (0).isNotEmpty()));
-    }
-    sourceB.setVisible (view == 2);
-    lastNote = noteText();
+    cabView = v;
+    for (int k = 0; k < 3; ++k) viewButtons[k].setToggleState (k == v, juce::dontSendNotification);
     repaint();
 }
-
-void Page::addView (const juce::String& name, int width, std::vector<juce::Component*> members)
-{
-    const int v = (int) views.size();
-    int x = 505;
-    for (auto& existing : views)
-        x = existing->button.getRight() + 6;
-    auto entry = std::make_unique<PageView> (name);
-    entry->members = std::move (members);
-    auto& b = entry->button;
-    b.setClickingTogglesState (true);
-    b.setRadioGroupId (7400 + index);
-    static constexpr const char* prefixes[] = { "", "fx2View", "", "", "eqView", "postView" };
-    b.setComponentID (juce::String (prefixes[index]) + juce::String (v));
-    b.setTooltip ("Show the " + name.toLowerCase() + " controls");
-    b.onClick = [this, v] { showView (v); };
-    addAndMakeVisible (b);
-    b.setBounds (x, 393, width, 39);
-    views.push_back (std::move (entry));
-}
-
-void Page::showView (int v)
-{
-    view = v;
-    for (int k = 0; k < (int) views.size(); ++k)
-    {
-        views[(size_t) k]->button.setToggleState (k == v, juce::dontSendNotification);
-        for (auto* c : views[(size_t) k]->members)
-            c->setVisible (k == v);
-    }
-    lastNote = noteText();
-    repaint();
-}
-
 void Page::chooseImpulse (int slot)
 {
     chooser = std::make_unique<juce::FileChooser> ("Load a cabinet impulse", juce::File(), "*.wav;*.aif;*.aiff;*.flac");
@@ -471,187 +321,317 @@ void Page::showCaptureMenu()
 
 juce::String Page::noteText() const
 {
-    switch (index)
+    if (index == 2)
     {
-        case 1: return view == 0 ? "Noise gate   /   Overdrive   /   Amp input" : "Before the gate   /   Stereo linked";
-        case 2:
+        switch ((int) bindings.value (Model))
         {
-            const int m = (int) bindings.value (Model);
-            if (m == amp::CaptureModel)
-            {
-                if (! processor.hasCapture())
-                    return "No capture loaded   /   CAPTURE to load a .nam file";
-                const auto info = processor.captureInfo();
-                // The name goes last: if it is long, only the name is cut.
-                return juce::String (info.cabIncluded ? "Amp + cab" : "Amp") + "   /   Tone after the amp   /   "
-                     + processor.captureName();
-            }
-            return m == 0 ? "Three gain stages    /    Tight low end"
-                 : m == 1 ? "Two gain stages    /    Warm mids"
-                          : "Single gain stage    /    Clean headroom";
+            case 0: return "HIGH GAIN    /    3 STAGES";
+            case 1: return "LEAD    /    2 STAGES";
+            case 2: return "CLEAN    /    1 STAGE";
+            default:
+                if (! processor.hasCapture()) return "SELECT A .NAM FILE";
+                return juce::String (processor.captureInfo().cabIncluded ? "AMP + CAB" : "AMP")
+                     + "    /    POST TONE    /    " + processor.captureName();
         }
-        case 3:
-        {
-            if (cabView == 0 && (int) bindings.value (Model) == amp::CaptureModel && processor.hasCapture()
-                && processor.captureInfo().cabIncluded)
-                return "Cab in capture"; // the EXTRA CAB toggle next to it says whether this one is added
-            if (cabView == 0)
-                return "After both slots";
-            const int k = cabView - 1;
-            const int source = (int) bindings.value (k == 0 ? Cabinet : CabBModel);
-            if (source != cab::UserImpulse)
-                return k == 0 ? "Speaker model on the left" : "Factory curve";
-            const auto name = processor.impulseName (k);
-            return name.isNotEmpty() ? name : "No impulse   /   LOAD IR";
-        }
-        case 4: return view == 0 ? "Octave bands     /     +/- 12 dB" : "Cuts lows only on loud notes";
-        case 5: return view == 0 ? "" : "Right side   /   Second take";
-        default: return {};
     }
+    if (index == 3)
+        return processor.impulseName (0) + "\n" + processor.impulseName (1)
+             + juce::String ((int) bindings.value (Cabinet)) + juce::String ((int) bindings.value (CabBModel));
+    return {};
 }
 
 void Page::refresh()
 {
+    const bool live = power.getToggleState();
+    const bool previewB = cabView == 2 || (cabView == 0 && bindings.value (CabAOn) < .5f && bindings.value (CabBOn) > .5f);
+    const int model = index == 3 ? (int) bindings.value (previewB ? CabBModel : Cabinet)
+                    : index == 2 ? (int) bindings.value (Model) : index == 1 ? (int) bindings.value (PedalType) : 0;
+    if (model != lastModel)
+    {
+        lastModel = model;
+        surface = {};
+        repaint();
+    }
+    if (enabledStage != live)
+    {
+        enabledStage = live;
+        repaint();
+    }
     if (index == 0)
     {
-        // The target's description and whether it is still a draft follow the selection.
-        const int t = juce::jlimit (0, (int) factoryTargets().size() - 1, (int) bindings.value (Target));
-        if (t != lastTarget)
+        int t = juce::jlimit (0, (int) factoryTargets().size() - 1, (int) bindings.value (Target));
+        if (lastTarget != t)
         {
             lastTarget = t;
-            const auto& profile = factoryTargets()[(size_t) t];
-            targetSelector.setTooltip (juce::String (tooltipFor (Target)) + " " + juce::String::fromUTF8 (profile.reference.c_str()));
+            targetSelector.setTooltip (juce::String::fromUTF8 (factoryTargets()[(size_t) t].reference.c_str()));
             repaint();
         }
-    }
-    // Controls of a switched-off section are dimmed (the power switch stays bright).
-    const bool on = bindings.value (sectionSwitch ((Section) (index + 1))) > 0.5f;
-    const float alpha = on ? 1.0f : 0.4f;
-    if (std::abs (dimmedAlpha - alpha) > 0.01f)
-    {
-        dimmedAlpha = alpha;
-        for (auto* child : getChildren())
-            if (child != &power && child != &backdrop)
-                child->setAlpha (alpha);
-        repaint();
     }
     if (index == 3)
     {
-        const bool show = (int) bindings.value (Model) == amp::CaptureModel && processor.hasCapture()
-                          && processor.captureInfo().cabIncluded;
-        if (show != useCab.isVisible())
+        const bool extra = (int) bindings.value (Model) == amp::CaptureModel && processor.hasCapture()
+                        && processor.captureInfo().cabIncluded;
+        if (useCab.isVisible() != extra) { useCab.setVisible (extra); repaint(); }
+        for (int k = 0; k < 2; ++k)
+            cabSlots[k].remove.setVisible (processor.hasImpulse (k) && (k == 1 || processor.impulseName (0).isNotEmpty()));
+        if (micValue != bindings.value (Focus))
         {
-            useCab.setVisible (show);
-            repaint();
+            micValue = bindings.value (Focus);
+            repaint (393, 131, 334, 223);
         }
+    }
+    if (index == 4) equalizer->updateRate (processor.getSampleRate());
+    if (index == 5) updateFootswitches();
+    const auto note = noteText();
+    if (lastNote != note) { lastNote = note; repaint(); }
+}
+
+void Page::mouseDown (const juce::MouseEvent& e)
+{
+    if (index != 3 || draggingMic != nullptr || ! e.mods.isLeftButtonDown() || e.mods.isPopupMenu()
+        || (lastModel == 2 && e.y < 155)
+        || ! juce::Rectangle<int> (402, 61, 316, 281).contains (e.getPosition())) return;
+    micStart = bindings.value (Focus);
+    draggingMic = bindings.parameters().getParameter (defs[Focus].id);
+    draggingMic->beginChangeGesture();
+}
+
+void Page::mouseDrag (const juce::MouseEvent& e)
+{
+    if (draggingMic == nullptr) return;
+    const auto delta = (float) e.getDistanceFromDragStartX() * (e.mods.isShiftDown() ? .18f : 1.65f);
+    draggingMic->setValueNotifyingHost (draggingMic->convertTo0to1 (juce::jlimit (0.f, 100.f, micStart + delta)));
+    refresh();
+}
+
+void Page::endMic()
+{
+    if (draggingMic != nullptr) draggingMic->endChangeGesture();
+    draggingMic = nullptr;
+}
+
+void Page::mouseUp (const juce::MouseEvent&) { endMic(); }
+
+void Page::paintFace (G& g)
+{
+    hardware::floor (g, index == 1 || index == 5);
+    text (g, titles[index], { index == 2 ? 38.f : 69.f, 12, 151, 38 }, 17, theme::pale, true, J::centredLeft, .085f);
+    if (index == 0)
+    {
+        const Rect plate { 35, 67, 1050, 360 };
+        shadow (g, plate, 9);
+        fade (g, plate, hex (0x767a7b), hex (0x090b0d), 8);
+        fade (g, plate.reduced (2), hex (0x3e444a), hex (0x171b1f), 7);
+        grain (g, plate.reduced (2), .12f, 7, true);
+        for (float x : { 53.f, 1067.f })
+            for (float y : { 91.f, 403.f }) screw (g, x, y);
+        for (float x : { 71.f, 396.f, 1049.f })
+        {
+            fill (g, { x, 69, 2, 356 }, hex (0x101214));
+            fill (g, { x + 2, 69, 1, 356 }, hex (0x55595a));
+        }
+        const auto pickup = juce::ImageCache::getFromMemory (BinaryData::pickup_png, BinaryData::pickup_pngSize);
+        g.setOpacity (1.f);
+        g.drawImageWithin (pickup, 92, 75, 280, 164, juce::RectanglePlacement::centred);
+        text (g, "YOUR PICKUP", { 94, 243, 276, 23 }, 12, theme::pale, true, J::centredLeft, .09f);
+        text (g, "TARGET PICKUP", { 94, 316, 153, 23 }, 12, theme::pale, true, J::centredLeft, .09f);
+        for (float x : { 500.f, 661.f, 822.f, 983.f })
+            for (int j = -6; j <= 6; ++j)
+            {
+                const Rect vent { x + (float) j * 8 - 2, 384, 4, 22 };
+                fill (g, vent.translated (0, 1), hex (0x4c5051), 2);
+                fill (g, vent, hex (0x0b0d10), 2);
+            }
+    }
+    else if (index == 1 || index == 5)
+    {
+        fade (g, { 0, 163, 1120, 11 }, hex (0x343539), hex (0x050608));
+        if (index == 1)
+        {
+            constexpr unsigned finishes[] = { 0x226052, 0x704056, 0x555e72, 0x396232 };
+            pedal (g, { 69, 65, 332, 353 }, hex (0x295174), "COMPRESSOR", "DYNAMICS");
+            pedal (g, { 429, 65, 262, 353 }, hex (0x88392b), "GATE", "NOISE SUPPRESSION");
+            pedal (g, { 719, 65, 340, 353 }, hex (finishes[juce::jlimit (0, 3, lastModel)]), {}, {});
+        }
+        else
+        {
+            pedal (g, { 50, 65, 222, 353 }, hex (0x544274), "DOUBLER", "STEREO WIDTH");
+            pedal (g, { 312, 65, 222, 353 }, hex (0x285e63), "CHORUS", "MODULATION");
+            pedal (g, { 572, 65, 240, 353 }, hex (0x835123), "DELAY", "ECHO");
+            pedal (g, { 849, 65, 222, 353 }, hex (0x344c78), "REVERB", "SPACE");
+        }
+    }
+    else if (index == 2)
+        hardware::amp (g, juce::jlimit (0, 3, lastModel));
+    else if (index == 3)
+    {
+        hardware::cabinet (g, lastModel);
+        if (lastModel == 2)
+            text (g, "LEAD    /    2 x 12", { 392, 85, 336, 46 }, 19, theme::pale, true, J::centred, .15f);
+        for (float x : { 40.f, 769.f })
+        {
+            const Rect face { x, 51, 310, 300 };
+            shadow (g, face, 8);
+            fade (g, face, hex (0x64676a), hex (0x090b0e), 7);
+            fade (g, face.reduced (1.5f), hex (0x353941), hex (0x17191e), 6);
+            grain (g, face.reduced (2), .085f, 6, true);
+            for (auto y : { 62.f, 340.f })
+                for (auto dx : { 11.f, 299.f }) screw (g, x + dx, y);
+        }
+        text (g, "Drag the mic left or right", { 657, 10, 222, 28 }, 13, theme::pale, false, J::centredLeft);
+        fade (g, { 0, 357, 1120, 105 }, hex (0x373a3d), hex (0x151719));
+        grain (g, { 0, 357, 1120, 105 }, .08f, 0, true);
+        fill (g, { 0, 357, 1120, 1 }, hex (0x54565a));
+        for (float x : { 27.f, 1093.f }) screw (g, x, 408);
+    }
+}
+
+void Page::paint (G& g)
+{
+    // Keep textures off the repaint path while knobs are moving.
+    const auto scale = juce::jlimit (1.f, 2.f, g.getInternalContext().getPhysicalPixelScaleFactor());
+    const int pixels = juce::roundToInt (1120 * scale);
+    if (! surface.isValid() || cacheWidth != pixels)
+    {
+        cacheWidth = pixels;
+        surface = juce::Image (juce::Image::RGB, pixels, juce::roundToInt (462 * scale), true);
+        G layer (surface);
+        layer.addTransform (juce::AffineTransform::scale (scale));
+        paintFace (layer);
+    }
+    g.drawImage (surface, getLocalBounds().toFloat(), juce::RectanglePlacement::stretchToFit);
+    if (index == 0 && lastTarget >= 0 && factoryTargets()[(size_t) lastTarget].draft())
+        text (g, "DRAFT", { 261, 316, 109, 23 }, 11, theme::emberHot, true, J::centredRight, .09f);
+    if (index == 2)
+        text (g, lastNote, { 489, 13, 410, 36 }, 13, theme::dim, true, J::centredLeft, .05f);
+    if (index == 3)
+    {
+        if (useCab.isVisible()) text (g, "CAB IN CAPTURE", { 246, 10, 208, 28 }, 12, theme::emberHot);
         for (int k = 0; k < 2; ++k)
         {
-            const bool removable = cabView == k + 1 && processor.hasImpulse (k)
-                                   && (k == 1 || processor.impulseName (0).isNotEmpty());
-            if (removable != cabSlots[k].remove.isVisible())
-                cabSlots[k].remove.setVisible (removable);
-        }
-    }
-    const auto note = noteText();
-    if (note != lastNote)
-    {
-        lastNote = note;
-        repaint();
-    }
-}
-
-void Page::paintEqCurve (juce::Graphics& g)
-{
-    g.setColour (theme::line.withMultipliedAlpha (dimmedAlpha));
-    for (int j = 0; j <= 4; ++j)
-        g.drawLine (35, 151.0f + (float) j * 33, 428, 151.0f + (float) j * 33, 1.0f);
-    juce::Point<float> pts[8];
-    for (int j = 0; j < 8; ++j)
-    {
-        const float x = 42.0f + (float) j * 54.0f;
-        pts[j] = { x, 217.0f - bindings.value (Band1 + j) * 5.0f };
-        g.drawLine (x, 151, x, 283, 1.0f);
-    }
-    // Catmull-Rom through the band values (the prototype used a cardinal curve, tension 0.35).
-    juce::Path curve;
-    curve.startNewSubPath (pts[0]);
-    constexpr float t = 0.35f / 3.0f;
-    for (int j = 0; j < 7; ++j)
-    {
-        const auto p0 = pts[std::max (0, j - 1)], p1 = pts[j], p2 = pts[j + 1], p3 = pts[std::min (7, j + 2)];
-        curve.cubicTo (p1 + (p2 - p0) * t, p2 - (p3 - p1) * t, p2);
-    }
-    g.setColour (theme::ember.withMultipliedAlpha (dimmedAlpha));
-    g.strokePath (curve, juce::PathStrokeType (2.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-    g.setColour (theme::pale.withMultipliedAlpha (dimmedAlpha));
-    for (auto p : pts)
-        g.fillEllipse (p.x - 4, p.y - 4, 8, 8);
-}
-
-void Page::paint (juce::Graphics& g)
-{
-    // Right-hand control panel and the divider between stage and panel.
-    g.setGradientFill (juce::ColourGradient (theme::panelTop, (float) stageWidth + 1, 0, theme::panelBottom, (float) stageWidth + 40, (float) pageHeight, false));
-    g.fillRect (stageWidth + 1, 0, theme::width - stageWidth - 1, pageHeight);
-    g.setColour (theme::line);
-    g.drawLine ((float) stageWidth, 0, (float) stageWidth, (float) pageHeight - 1, 1.0f);
-    g.drawLine (504, (float) dividerY, 1080, (float) dividerY, 1.0f);
-}
-
-void Page::paintOverChildren (juce::Graphics& g)
-{
-    g.setColour (theme::pale);
-    g.setFont (theme::font (theme::titleSize, true));
-    g.drawText (titles[index], 33, 54 - 24, 342, 48, juce::Justification::centredLeft);
-
-    // Everything below dims with the controls when the section is off; the title stays.
-    if (categories[index][0] != 0)
-    {
-        g.setColour (theme::dim.withMultipliedAlpha (dimmedAlpha));
-        g.setFont (theme::font (theme::categorySize, true));
-        const int labelY = index == 0 ? fx1SourceY - 20 : 359;
-        g.drawText (categories[index], 42, labelY - 10, 379, 20, juce::Justification::centred);
-        if (index == 0)
-        {
-            g.drawText (targetCategory, 42, fx1TargetY - 30, 379, 20, juce::Justification::centred);
-            const int t = juce::jlimit (0, (int) factoryTargets().size() - 1, (int) bindings.value (Target));
-            if (factoryTargets()[(size_t) t].draft())
+            const float x = k == 0 ? 40.f : 769.f;
+            const auto param = k == 0 ? Cabinet : CabBModel;
+            const int type = (int) bindings.value (param);
+            const auto name = type == cab::UserImpulse ? processor.impulseName (k) : juce::String ("FACTORY IR");
+            text (g, name.isEmpty() ? "NO IMPULSE LOADED" : name, { x + 16, 311, 278, 30 }, 12, theme::dim);
+            if (cabView == k + 1)
             {
-                g.setFont (theme::font (theme::noteSize));
-                g.drawText ("Draft: from published data, not yet measured", 42, fx1TargetY + 55, 379, 22,
-                            juce::Justification::centred);
+                g.setColour (theme::ember);
+                g.drawRoundedRectangle (x, 51, 310, 300, 7, 1.5f);
             }
         }
-    }
-    if (index == 4)
-        paintEqCurve (g);
-    if (index == 5)
-    {
-        g.setColour (theme::dim.withMultipliedAlpha (dimmedAlpha));
-        g.setFont (theme::font (theme::readoutSize, true));
-        g.drawText ("CHORUS  /  DELAY  /  REVERB  /  DOUBLER", 31, 372 - 12, 402, 24, juce::Justification::centred);
-        g.setColour (theme::ember.withMultipliedAlpha (dimmedAlpha));
-        g.setFont (theme::font (theme::noteSize));
-        g.drawText ("Stereo", 31, 400 - 12, 402, 24, juce::Justification::centred);
-    }
-
-    // Descriptive line in the bottom row.
-    struct Note { int x, w; float size; juce::Justification just; };
-    const Note notes[] = { { 0, 0, 0, juce::Justification::centred },
-                           { 790, 287, theme::noteSize, juce::Justification::centred },
-                           { 655, 420, theme::noteSize, juce::Justification::centredLeft },
-                           { 811, 266, theme::noteSize, juce::Justification::centredLeft },
-                           { 711, 366, theme::noteSize, juce::Justification::centred },
-                           { 711, 366, theme::noteSize, juce::Justification::centred } };
-    auto n = notes[index];
-    if (index == 3 && useCab.isVisible()) // the cab toggle takes the end of the row
-        n = { 811, 126, theme::noteSize, juce::Justification::centredLeft };
-    if (n.w > 0)
-    {
-        g.setColour (theme::dim.withMultipliedAlpha (dimmedAlpha));
-        g.setFont (theme::font (n.size));
-        g.drawText (lastNote, n.x, rowY - 12, n.w, 24, n.just, true);
+        // The shared Focus parameter controls edge distance on both cabinet paths.
+        const float x = 485.f + micValue * .6f;
+        juce::Path cable;
+        cable.startNewSubPath (x, 307);
+        cable.cubicTo (x, 352, x + 92, 317, x + 100, 359);
+        g.setColour (hex (0x050608)); g.strokePath (cable, juce::PathStrokeType (7));
+        g.setColour (hex (0x333438)); g.strokePath (cable, juce::PathStrokeType (1.3f));
+        circle (g, x, 266, 21, hex (0x080808).withAlpha (.55f));
+        g.setColour (cabView == 0 ? theme::ember : theme::dim);
+        g.drawEllipse (x - 19, 247, 38, 38, 1.4f);
+        g.setGradientFill (juce::ColourGradient (hex (0x8e9295), x - 9, 280, hex (0x0b0b0c), x + 4, 280, false));
+        g.fillRoundedRectangle (x - 9, 266, 18, 53, 5);
+        for (float y : { 286.f, 311.f }) fill (g, { x - 9, y, 18, 3 }, hex (0xa5aaa8));
+        chrome (g, x, 266, 14);
+        circle (g, x, 266, 12, hex (0x242427));
+        for (int j = -3; j <= 3; ++j)
+        {
+            const float dy = 3.f * (float) j, half = std::sqrt (122.f - dy * dy);
+            g.setColour (hex (0x9c9b9b)); g.drawLine (x - half, 266 + dy, x + half, 266 + dy, 1.f);
+        }
     }
 }
 
+void Page::paintOverChildren (G& g)
+{
+    if (! enabledStage)
+    {
+        G::ScopedSaveState save (g);
+        g.excludeClipRegion (power.getBounds());
+        g.fillAll (juce::Colours::black.withAlpha (.47f));
+    }
+}
+
+void EqualizerPanel::paint (G& g)
+{
+    const auto mint = hex (0x8addc4);
+    text (g, "STATIC RESPONSE", { 683, 14, 190, 23 }, 12, theme::pale, true, J::centredLeft, .10f);
+    text (g, "31 + 8 bands combined", { 683, 34, 190, 21 }, 12, theme::dim, false, J::centredLeft);
+    fill (g, { 48, 85, 1024, 106 }, hex (0x0d1215), 6);
+    auto screenX = [] (double f) { return x0 + (float) (std::log10 (f / 20) * (span / 3)); };
+    for (double f : thirdOctaves)
+    {
+        const auto x = screenX (f);
+        g.setColour (hex (0x23282b));
+        g.drawLine (x, 88, x, 188);
+    }
+    // Same coefficients as the two cascaded banks. CHUG depends on the input,
+    // so the curve only represents the static stages.
+    std::array<eq::Peak, 39> peaks;
+    size_t count = 0;
+    for (int i = 0; i < 39; ++i)
+    {
+        const double gain = bindings.value (pid (i));
+        if (gain != 0 && usable (i)) peaks[count++] = eq::Peak::design (hz (i), rate, gain, i < 31);
+    }
+    auto responseDb = [&] (double f)
+    {
+        const double w = (2 * std::numbers::pi / rate) * f;
+        const double c = std::cos (w), s = std::sin (w);
+        double m = 1.0;
+        for (size_t j = 0; j < count; ++j) m *= peaks[j].magnitudeSquared (c, s);
+        return 10.f * (float) std::log10 (std::max (m, 1.e-30));
+    };
+    const auto right = std::min (x0 + span, (int) screenX (rate * .5));
+    std::array<float, span + 1> levels {};
+    int range = 12;
+    for (int x = x0; x <= right; ++x)
+    {
+        auto& db = levels[(size_t) (x - x0)];
+        db = responseDb (20. * std::pow (1000., (double) (x - x0) / span));
+        while (range < 768 && std::abs (db) > (float) range + .05f) range *= 2;
+    }
+    const auto scaleY = [range] (float value) { return 138.f - 42.f * value / (float) range; };
+    for (int j = -2; j <= 2; ++j)
+    {
+        const float y = 138.f - 21.f * (float) j;
+        g.setColour (j == 0 ? hex (0x505c60) : hex (0x252b30));
+        g.drawLine (x0, y, x0 + span, y);
+        if (j % 2 == 0)
+            text (g, juce::String (range * j / 2), { 6, y - 10, 36, 20 }, 11.f, theme::dim, true, J::centredRight);
+    }
+    juce::Path response;
+    response.startNewSubPath (x0, scaleY (levels[0]));
+    for (int x = x0 + 1; x <= right; ++x)
+        response.lineTo ((float) x, scaleY (levels[(size_t) (x - x0)]));
+    g.setColour (mint); g.strokePath (response, juce::PathStrokeType (1.9f));
+    response.lineTo ((float) right, 188); response.lineTo (x0, 188); response.closeSubPath();
+    g.setGradientFill (juce::ColourGradient (mint.withAlpha (.26f), 0, 100, mint.withAlpha (.01f), 0, 187, false));
+    g.fillPath (response);
+    const auto sx = screenX (hz (selected)), sy = scaleY (responseDb (hz (selected)));
+    g.setColour (theme::ember.withAlpha (.75f)); g.drawLine (sx, 87, sx, 189);
+    circle (g, sx, sy, 5, theme::ember); circle (g, sx, sy, 2.5f, theme::ink);
+    for (int i = first(); i < end(); ++i)
+    {
+        const auto x = (float) xp (i);
+        if (i == selected) fill (g, { x - 16.f, 226, 32, 159 }, theme::ember.withAlpha (.12f), 3);
+        const auto tint = i == selected ? theme::emberHot : linked[(size_t) i] ? mint : theme::pale;
+        const float w = precision ? 32.f : 90.f;
+        text (g, label (hz (i)), { x - w / 2, 225, w, 20 }, precision ? 11.7f : 14.f, usable (i) ? tint : theme::dim);
+        const auto db = bindings.value (pid (i));
+        text (g, usable (i) ? juce::String (std::abs (db) < .05f ? 0.f : db, 1) : juce::String ("--"),
+              { x - w / 2, 365, w, 20 }, precision ? 11.6f : 13.f, i == selected || linked[(size_t) i] ? tint : theme::dim);
+    }
+    text (g, "Hz", { 5, 225, 36, 20 }, 11, theme::dim, true, J::centredRight);
+    text (g, "dB", { 5, 365, 36, 20 }, 11, theme::dim, true, J::centredRight);
+    fill (g, { 48, 393, 1024, 1 }, theme::line);
+    const auto selectedDb = bindings.value (pid (selected));
+    const auto linkCount = std::count (linked.begin(), linked.end(), true);
+    text (g, label (hz (selected)) + (hz (selected) < 1000 ? " Hz    " : "Hz    ") + juce::String (std::abs (selectedDb) < .05f ? 0.f : selectedDb, 1) + " dB",
+          { 50, 403, 175, 36 }, 16, theme::emberHot, true, J::centredLeft);
+    if (linkCount > 0) text (g, juce::String ((int) linkCount) + " LINKED", { 213, 405, 97, 32 }, 12, mint);
+    text (g, "Link ranges above the faders. Hold Shift for fine control.", { 670, 403, 402, 36 },
+          13.5f, theme::pale, false, J::centredRight);
+}
 } // namespace strata

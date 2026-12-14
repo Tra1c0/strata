@@ -4,7 +4,7 @@
 
 namespace strata
 {
-// Draws knobs, sliders, faders, buttons and selectors the way the 0.2 prototype did.
+// Shared native hardware controls for all six sections.
 // Component properties select variants: "small" (knob), "fader" (EQ fader), "power" (section switch).
 class StrataLookAndFeel final : public juce::LookAndFeel_V4
 {
@@ -15,8 +15,8 @@ public:
                            float startAngle, float endAngle, juce::Slider&) override;
     void drawLinearSlider (juce::Graphics&, int x, int y, int width, int height, float sliderPos,
                            float minPos, float maxPos, juce::Slider::SliderStyle, juce::Slider&) override;
-    // Mix sliders keep room for their round thumb at both ends; faders and knobs use their full bounds.
-    int getSliderThumbRadius (juce::Slider& s) override { return s.getSliderStyle() == juce::Slider::LinearHorizontal ? 8 : 0; }
+    // Reserve enough room for both end stops on linear sliders.
+    int getSliderThumbRadius (juce::Slider& s) override { return s.getSliderStyle() == juce::Slider::LinearHorizontal ? 8 : s.getSliderStyle() == juce::Slider::LinearVertical ? 10 : 0; }
 
     void drawButtonBackground (juce::Graphics&, juce::Button&, const juce::Colour&, bool highlighted, bool down) override;
     void drawButtonText (juce::Graphics&, juce::TextButton&, bool highlighted, bool down) override;

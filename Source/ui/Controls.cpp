@@ -38,8 +38,21 @@ void Knob::placeAt (juce::Point<int> centre)
     setTopLeftPosition (centre.x - getWidth() / 2, centre.y - (small ? 28 : 56));
 }
 
+void Knob::panel (int x, int y, int diameter, int w, juce::String name)
+{
+    dial = diameter;
+    legend = name.isEmpty() ? juce::String (defs[(size_t) param].name) : name;
+    setBounds (x - w / 2, y - diameter / 2, w, diameter + 31);
+    resized();
+}
+
 void Knob::resized()
 {
+    if (dial > 0)
+    {
+        slider.setBounds ((getWidth() - dial) / 2, 0, dial, dial);
+        return;
+    }
     if (small)
         slider.setBounds (getLocalBounds());
     else
@@ -50,45 +63,23 @@ void Knob::paint (juce::Graphics& g)
 {
     if (small)
         return;
-    const bool hot = slider.isMouseOverOrDragging();
+    const bool hot = slider.isMouseOverOrDragging() || slider.hasKeyboardFocus (false);
+    if (dial > 0)
+    {
+        g.setFont (theme::font (11.7f, true).withExtraKerningFactor (.045f));
+        g.setColour (hot ? theme::emberHot : theme::pale);
+        g.drawFittedText (legend.toUpperCase(), 0, dial - 3, getWidth(), 15, juce::Justification::centred, 1);
+        g.setFont (theme::font (11.3f));
+        g.setColour (hot ? theme::emberHot : theme::pale.withAlpha (.84f));
+        g.drawFittedText (format (param, (float) slider.getValue()), 0, dial + 12, getWidth(), 16, juce::Justification::centred, 1);
+        return;
+    }
     g.setFont (theme::font (theme::captionSize, true));
     g.setColour (hot ? theme::ember : theme::pale);
     g.drawFittedText (defs[(size_t) param].name, 0, 100, getWidth(), 22, juce::Justification::centred, 1);
     g.setFont (theme::font (theme::valueSize));
     g.setColour (theme::dim);
     g.drawFittedText (format (param, (float) slider.getValue()), 0, 122, getWidth(), 20, juce::Justification::centred, 1);
-}
-
-Fader::Fader (Bindings& bindings, int p)
-    : param (p)
-{
-    slider.setSliderStyle (juce::Slider::LinearVertical);
-    slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-    slider.getProperties().set ("fader", true);
-    slider.setWantsKeyboardFocus (true);
-    slider.setVelocityModeParameters (0.35, 1, 0.0, true, juce::ModifierKeys::shiftModifier);
-    slider.onValueChange = [this] { repaint(); };
-    slider.setTitle (defs[(size_t) param].name);
-    slider.setTooltip (tooltipFor (param));
-    addAndMakeVisible (slider);
-    bindings.slider (param, slider);
-    setSize (74, 316);
-}
-
-void Fader::resized()
-{
-    // Band name 206, track 237 ... 465, value 499 (base canvas); this component starts at y 196.
-    slider.setBounds (5, 41, 64, 228);
-}
-
-void Fader::paint (juce::Graphics& g)
-{
-    g.setFont (theme::font (theme::labelSize, true));
-    g.setColour (theme::pale);
-    g.drawFittedText (defs[(size_t) param].name, 0, 0, getWidth(), 20, juce::Justification::centred, 1);
-    g.setFont (theme::font (theme::labelSize));
-    g.setColour (theme::dim);
-    g.drawFittedText (format (param, (float) slider.getValue()), 0, 293, getWidth(), 20, juce::Justification::centred, 1);
 }
 
 MixSlider::MixSlider (Bindings& bindings, int p, juce::String text)

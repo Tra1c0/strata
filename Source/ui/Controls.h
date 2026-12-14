@@ -6,7 +6,7 @@ namespace strata
 {
 // Slider that redraws when keyboard focus arrives or leaves, so the focus ring shows.
 // Ctrl-click resets to the default value, as in the prototype.
-class FocusSlider final : public juce::Slider
+class FocusSlider : public juce::Slider
 {
 public:
     void focusGained (FocusChangeType) override { repaint(); }
@@ -49,27 +49,16 @@ public:
 
     // Centre of the knob in parent coordinates.
     void placeAt (juce::Point<int> centre);
+    void panel (int x, int y, int diameter, int w, juce::String name);
+    int parameter() const { return param; }
 
     FocusSlider slider;
 
 private:
     int param;
     bool small;
-};
-
-// Vertical EQ fader with band name above and value below.
-class Fader final : public juce::Component
-{
-public:
-    Fader (Bindings& bindings, int param);
-
-    void paint (juce::Graphics&) override;
-    void resized() override;
-
-    FocusSlider slider;
-
-private:
-    int param;
+    int dial = 0;
+    juce::String legend;
 };
 
 // Horizontal mix slider with a caption on the left and the value on the right.

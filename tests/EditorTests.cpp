@@ -10,6 +10,14 @@ using namespace strata;
 
 namespace
 {
+juce::Component* locate (juce::Component& parent, const juce::String& id)
+{
+    if (parent.getComponentID() == id) return &parent;
+    for (auto* child : parent.getChildren())
+        if (auto* found = locate (*child, id)) return found;
+    return nullptr;
+}
+
 float valueOf (StrataProcessor& p, int param)
 {
     return p.parameters().getRawParameterValue (defs[(size_t) param].id)->load();
@@ -118,6 +126,18 @@ TEST_CASE ("render editor pages to images", "[.snapshot]")
     editor.showSection (Section::FX2);
     shot ("10-fx2-boost-off");
 
+    editor.showSection (Section::EQ);
+    const float example[] { -5, -4, -3, -2, 0, 1, 2, 2, 1, 0, -.5f, -1.5f, -2.5f, -2, -1, 0,
+                            .5f, 1, 2, 2.5f, 2, 1.5f, 1, 0, -1, -2, -2.5f, -2, -1, -2, -4 };
+    for (int i = FineFirst; i <= FineLast; ++i) set (i, example[i - FineFirst]);
+    set (Chug, 3.5f);
+    for (auto id : { "eqGroup1", "eqGroup3" })
+    {
+        auto* hit = dynamic_cast<juce::Button*> (locate (editor, id));
+        REQUIRE (hit != nullptr);
+        hit->setToggleState (true, juce::sendNotificationSync);
+    }
+    shot ("11-eq-linked");
     editor.setSize (840, 515);
     juce::PNGImageFormat png;
     juce::FileOutputStream small (dir.getChildFile ("7-small-fx1.png"));
@@ -220,9 +240,9 @@ TEST_CASE ("page snapshots", "[.snapshot]")
         setTestEnv ("STRATA_PRESET_DIR", "");
         presetDir.deleteRecursively();
     }
-    // Second views of FX2, EQ and FX3.
-    const std::pair<Section, const char*> second[] = { { Section::FX2, "fx2View1" }, { Section::EQ, "eqView1" },
-                                                       { Section::FX3, "postView1" } };
+    // Both pedalboards now show every pedal together. Also exercise the mix switch and the broad EQ.
+    const std::pair<Section, const char*> second[] = { { Section::EQ, "eqView1" },
+                                                       { Section::FX3, "doubler_switch" } };
     for (const auto& [section, id] : second)
     {
         editor.showSection (section);
@@ -247,4 +267,129 @@ TEST_CASE ("page snapshots", "[.snapshot]")
         out.truncate();
         juce::PNGImageFormat().writeImageToStream (image, out);
     }
+}
+
+namespace
+{
+void dragControl (juce::Component& control, juce::Point<float> start, juce::Point<float> end)
+{
+    const auto now = juce::Time::getCurrentTime();
+    auto event = [&] (juce::Point<float> p, bool down, bool moved)
+    {
+        return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p,
+                                 juce::ModifierKeys (down ? juce::ModifierKeys::leftButtonModifier : 0),
+                                 0, 0, 0, 0, 0, &control, &control, now, start, now, 1, moved);
+    };
+    control.mouseDown (event (start, true, false));
+    control.mouseDrag (event (end, true, true));
+    control.mouseUp (event (end, false, true));
+}
+}
+
+TEST_CASE ("EQ groups, keyboard, fader and graph write to real host parameters", "[editor][eq31]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    StrataEditor editor (p);
+    editor.showSection (Section::EQ);
+    auto button = [&] (const char* id)
+    {
+        auto* b = dynamic_cast<juce::Button*> (locate (editor, id));
+        REQUIRE (b != nullptr);
+        return b;
+    };
+    for (auto id : { "eqGroup1", "eqGroup3" })
+        button (id)->setToggleState (true, juce::sendNotificationSync);
+    button ("eqStep2")->onClick();
+    p.handleUpdateNowIfNeeded();
+    for (size_t i = 0; i < thirdOctaves.size(); ++i)
+    {
+        const double f = thirdOctaves[i];
+        const bool linked = (f >= 63 && f < 200) || (f >= 1000 && f < 5000);
+        REQUIRE (valueOf (p, FineFirst + (int) i) == Catch::Approx (linked ? .1 : .0).margin (1.e-4));
+    }
+    p.undo();
+    REQUIRE (std::abs (valueOf (p, FineFirst + 6)) < 1.e-5f);
+    REQUIRE (std::abs (valueOf (p, FineFirst + 18)) < 1.e-5f);
+    p.redo();
+    auto* fader = locate (editor, "eq31_80");
+    REQUIRE (fader != nullptr);
+    REQUIRE (fader->keyPressed (juce::KeyPress (juce::KeyPress::upKey)));
+    REQUIRE (valueOf (p, FineFirst + 18) == Catch::Approx (.2).margin (1.e-4));
+    dragControl (*fader, { 16, 56 }, { 16, 40 });
+    REQUIRE (valueOf (p, FineFirst + 6) > 2.f);
+    REQUIRE (valueOf (p, FineFirst + 18) == Catch::Approx (valueOf (p, FineFirst + 6)).margin (1.e-4));
+    dragControl (*fader->getParentComponent(), { 65, 138 }, { 65, 118 });
+    REQUIRE (valueOf (p, FineFirst) == Catch::Approx (4.0).margin (1.e-4));
+    button ("eqFlat")->onClick();
+    for (int i = FineFirst; i <= FineLast; ++i) REQUIRE (std::abs (valueOf (p, i)) < 1.e-5f);
+    REQUIRE (valueOf (p, Band1) == Catch::Approx (defs[Band1].def));
+    button ("eqView1")->onClick();
+    REQUIRE_FALSE (fader->isVisible());
+    REQUIRE (locate (editor, "eq_80")->isVisible());
+    p.parameters().getParameter ("eq_chug")->setValueNotifyingHost (.5f);
+    button ("eqReset")->onClick();
+    for (int i = Band1; i <= Chug; ++i) REQUIRE (std::abs (valueOf (p, i)) < 1.e-5f);
+}
+
+TEST_CASE ("hardware controls change attached parameters and recall a post mix", "[editor][hardware]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    StrataEditor editor (p);
+    editor.showSection (Section::FX2);
+    auto* comp = dynamic_cast<juce::Button*> (locate (editor, "comp_on_switch"));
+    REQUIRE (comp != nullptr);
+    comp->setToggleState (true, juce::sendNotificationSync);
+    REQUIRE (valueOf (p, CompOn) > .5f);
+    for (auto id : { Drive, Gain, CabALevel, Body, TimeMs })
+    {
+        editor.showSection (sectionOf (id));
+        const auto initial = valueOf (p, id);
+        auto* knob = locate (editor, defs[id].id);
+        REQUIRE (knob != nullptr);
+        const auto centre = knob->getLocalBounds().toFloat().getCentre();
+        dragControl (*knob, centre, centre.translated (0, -23));
+        REQUIRE (valueOf (p, id) > initial);
+    }
+    editor.showSection (Section::Cab);
+    auto* key = locate (editor, "cabView0");
+    REQUIRE (key != nullptr);
+    const auto initial = valueOf (p, Focus);
+    dragControl (*key->getParentComponent(), { 504, 266 }, { 524, 266 });
+    REQUIRE (valueOf (p, Focus) == Catch::Approx (initial + 33).margin (.001));
+    editor.showSection (Section::FX3);
+    auto* sw = dynamic_cast<juce::Button*> (locate (editor, "doubler_switch"));
+    REQUIRE (sw != nullptr);
+    p.parameters().getParameter ("doubler")->setValueNotifyingHost (.39f);
+    sw->onClick();
+    REQUIRE (std::abs (valueOf (p, Doubler)) < 1.e-5f);
+    sw->onClick();
+    REQUIRE (valueOf (p, Doubler) == Catch::Approx (39.0).margin (1.e-4));
+}
+
+TEST_CASE ("fine EQ survives project reload and old projects start flat", "[processor][eq31]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    for (int i = FineFirst; i <= FineLast; ++i)
+        p.parameters().getParameter (defs[(size_t) i].id)->setValueNotifyingHost (.75f);
+    juce::MemoryBlock state;
+    p.getStateInformation (state);
+    p.setCurrentProgram (1);
+    p.setStateInformation (state.getData(), (int) state.getSize());
+    for (int i = FineFirst; i <= FineLast; ++i)
+        REQUIRE (valueOf (p, i) == Catch::Approx (6.0).margin (1.e-4));
+    const auto xml = juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize());
+    REQUIRE (xml != nullptr);
+    auto root = juce::ValueTree::fromXml (*xml);
+    auto params = root.getChildWithName (p.parameters().state.getType());
+    for (int i = FineFirst; i <= FineLast; ++i)
+        params.removeChild (params.getChildWithProperty ("id", defs[(size_t) i].id), nullptr);
+    REQUIRE (params.getNumChildren() == FineFirst);
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary (*root.createXml(), old);
+    p.setStateInformation (old.getData(), (int) old.getSize());
+    REQUIRE (valueOf (p, Band1) == Catch::Approx (defs[Band1].def));
+    for (int i = FineFirst; i <= FineLast; ++i) REQUIRE (std::abs (valueOf (p, i)) < 1.e-5f);
 }

@@ -1,6 +1,7 @@
 #include "ui/StrataLookAndFeel.h"
 
 #include "ui/Theme.h"
+#include "ui/Hardware.h"
 
 namespace strata
 {
@@ -56,43 +57,59 @@ void StrataLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
     const bool small = slider.getProperties().getWithDefault ("small", false);
     const bool hot = slider.isMouseOverOrDragging() && slider.isEnabled();
     const auto c = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).getCentre();
-    const float r = small ? 19.0f : 37.0f;
+    const float r = small ? 19.f : std::min ((float) width, (float) height) * .354f;
+    if (! small)
+    {
+        const auto scale = r / 37.f;
+        g.addTransform (juce::AffineTransform::scale (scale, scale, c.x, c.y));
+    }
+    const float radius = small ? r : 37.f;
     const float angle = 137.0f + 266.0f * sliderPos;
 
-    disc (g, c.translated (0, 6), r + 4, theme::knobShadowFar);
-    disc (g, c.translated (0, 3), r + 2, theme::knobShadowNear);
+    for (int i = 0; i < 5; ++i)
+        disc (g, c.translated (1, 5), radius + (float) i + 2, juce::Colours::black.withAlpha (.12f));
+    disc (g, c.translated (0, 3), radius + 2, theme::knobShadowNear);
     if (! small)
         for (int i = 0; i <= 30; ++i)
         {
             const float a = 137.0f + 266.0f * (float) i / 30.0f;
             const bool major = i % 5 == 0;
-            g.setColour (major ? theme::knobTickMajor : theme::knobTickMinor);
+            g.setColour (major ? theme::pale.withAlpha (.84f) : theme::pale.withAlpha (.42f));
             g.drawLine (juce::Line<float> (onCircle (c, 47, a), onCircle (c, major ? 53.0f : 49.0f, a)), major ? 1.55f : 1.0f);
         }
-    const float trackWidth = small ? 2.0f : 3.0f;
-    arc (g, c, r + 5, 137, 266, theme::knobTrack, trackWidth);
+    const float trackWidth = small ? 2.0f : 4.0f;
+    arc (g, c, radius + 5, 137, 266, theme::knobTrack, trackWidth);
     if (sliderPos > 0)
-        arc (g, c, r + 5, 137, sliderPos * 266, hot ? theme::emberHot : theme::ember, trackWidth);
-    bevel (g, c, r, theme::knobRimLight, theme::knobRimDark, 67);
-    disc (g, c, r - 1, theme::knobFace);
+        arc (g, c, radius + 5, 137, sliderPos * 266, hot ? theme::emberHot : theme::ember, trackWidth);
+    hardware::chrome (g, c.x, c.y, radius);
+    disc (g, c, radius - 1, theme::knobFace);
     if (! small)
     {
-        g.setColour (theme::knobKnurl);
+        g.setColour (hardware::hex (0x68696a));
         for (int j = 0; j < 68; ++j)
         {
             const float a = 360.0f * (float) j / 68.0f;
-            g.drawLine (juce::Line<float> (onCircle (c, r - 4, a), onCircle (c, r - 1, a)), 1.0f);
+            g.drawLine (juce::Line<float> (onCircle (c, radius - 6, a), onCircle (c, radius - 1, a)), 1.0f);
         }
     }
-    bevel (g, c, r - 3, theme::knobCapLight, theme::knobCapDark, 59);
-    bevel (g, c, r - 4, theme::knobTopLight, theme::knobTopDark, 75);
+    hardware::chrome (g, c.x, c.y, radius - 5, true);
+    bevel (g, c, radius - 6, hardware::hex (0x505257), hardware::hex (0x111215), 68);
+    if (! small)
+    {
+        for (int j = 0; j < 11; ++j)
+        {
+            const float size = 8.f + (float) j * 2;
+            g.setColour (juce::Colours::white.withAlpha (.055f));
+            g.drawEllipse (c.x - size, c.y - size, 2 * size, 2 * size, .7f);
+        }
+    }
     g.setColour (theme::pale);
-    g.drawLine (juce::Line<float> (onCircle (c, r * 0.48f, angle), onCircle (c, r - 4, angle)), small ? 2.0f : 3.0f);
+    g.drawLine (juce::Line<float> (onCircle (c, radius * 0.37f, angle), onCircle (c, radius - 6, angle)), small ? 2.0f : 4.0f);
 
     if (slider.hasKeyboardFocus (false)) // keyboard focus: thin ember ring outside the scale
     {
         g.setColour (theme::ember.withAlpha (0.7f));
-        const float fr = small ? r + 8 : 55.0f;
+        const float fr = small ? radius + 8 : 55.0f;
         g.drawEllipse (c.x - fr, c.y - fr, 2 * fr, 2 * fr, 1.2f);
     }
 }
@@ -110,21 +127,24 @@ void StrataLookAndFeel::drawLinearSlider (juce::Graphics& g, int x, int y, int w
 
     if (slider.getProperties().getWithDefault ("fader", false))
     {
-        // EQ fader: scale ticks, slot, ember line from the centre, cap.
-        const float cx = bounds.getCentreX();
-        const float top = bounds.getY(), bottom = bounds.getBottom(), mid = bounds.getCentreY();
+        using namespace hardware;
+        const float cx = bounds.getCentreX(), mid = bounds.getCentreY();
+        const auto accent = slider.getProperties().getWithDefault ("linked", false) ? theme::live : theme::ember;
+        const float w = std::min (21.f, (float) width - 3);
         for (int j = 0; j <= 12; ++j)
         {
-            const float ty = top + (bottom - top) * (float) j / 12.0f;
+            const float y0 = bounds.getY() + bounds.getHeight() * (float) j / 12;
             g.setColour (j == 6 ? theme::faderCentre : theme::line);
-            g.drawLine (cx - 16, ty, cx + 16, ty, 1.0f);
+            g.drawLine (cx - w * .5f, y0, cx + w * .5f, y0, 1.0f);
         }
-        drawBox (g, { cx - 4, top - 3, 8, bottom - top + 6 }, theme::faderSlot, theme::faderSlotEdge, 4);
-        g.setColour (theme::ember);
-        g.drawLine (cx, mid, cx, sliderPos, 3.0f);
-        drawBox (g, { cx - 16, sliderPos - 13, 32, 26 }, theme::faderCap, hot ? theme::ember : theme::faderCapEdge);
-        g.setColour (theme::ember);
-        g.drawLine (cx - 15, sliderPos, cx + 15, sliderPos, 2.0f);
+        drawBox (g, { cx - 3, bounds.getY() - 3, 6, bounds.getHeight() + 6 }, theme::faderSlot, theme::faderSlotEdge, 3);
+        g.setColour (accent);
+        g.drawLine (cx, mid, cx, sliderPos, 2.4f);
+        const Rect cap { cx - w * .5f, sliderPos - 8, w, 16 };
+        fill (g, cap.translated (0, 2), hex (0x060607), 3);
+        fade (g, cap, hex (0x67696d), hex (0x212329), 2);
+        fill (g, cap.withHeight (1), hot ? theme::pale : hex (0x85878a));
+        fill (g, cap.reduced (1, 7), accent);
         return;
     }
 
@@ -146,8 +166,28 @@ void StrataLookAndFeel::drawBox (juce::Graphics& g, juce::Rectangle<float> r, ju
     g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f);
 }
 
-void StrataLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool highlighted, bool)
+void StrataLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b, const juce::Colour&, bool highlighted, bool down)
 {
+    if (b.getProperties().getWithDefault ("stomp", false))
+    {
+        using namespace hardware;
+        const auto cx = (float) b.getWidth() * .5f, cy = 44.f;
+        const bool active = b.getToggleState();
+        lamp (g, cx, 8, active, theme::ember);
+        circle (g, cx, cy + 5, 23, juce::Colours::black.withAlpha (.34f));
+        circle (g, cx, cy, 22, hex (0x151617));
+        chrome (g, cx, cy, 21);
+        circle (g, cx, cy, 18, hex (0x33363a));
+        chrome (g, cx, cy, 16, true);
+        circle (g, cx, cy + 1, 13, hex (0x1c1c1d));
+        chrome (g, cx, cy + (down ? 2.f : -1.f), 12);
+        chrome (g, cx, cy + (down ? 2.f : -2.f), 10, true);
+        if (highlighted || b.hasKeyboardFocus (false))
+        {
+            g.setColour (theme::emberHot); g.drawEllipse (cx - 23, cy - 23, 46, 46, 1.5f);
+        }
+        return;
+    }
     const bool on = b.getToggleState();
     const bool focused = b.hasKeyboardFocus (false);
     drawBox (g, b.getLocalBounds().toFloat(),
@@ -157,6 +197,7 @@ void StrataLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
 
 void StrataLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, bool, bool)
 {
+    if (b.getProperties().getWithDefault ("stomp", false)) return;
     auto area = b.getLocalBounds().reduced (2, 0);
     if (b.getProperties().getWithDefault ("power", false))
     {
@@ -170,6 +211,17 @@ void StrataLookAndFeel::drawButtonText (juce::Graphics& g, juce::TextButton& b, 
 
 void StrataLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton& b, bool highlighted, bool)
 {
+    if (b.getProperties().getWithDefault ("rocker", false))
+    {
+        using namespace hardware;
+        const bool on = b.getToggleState();
+        const auto r = b.getLocalBounds().toFloat().reduced (3);
+        drawBox (g, r, hex (0x050607), highlighted || b.hasKeyboardFocus (false) ? theme::pale : hex (0x767678));
+        fade (g, r.reduced (5), on ? hex (0xa9200a) : hex (0x5d2218), on ? hex (0xff6935) : hex (0x2d0b08), 3);
+        text (g, "I", r.withHeight (r.getHeight() * .5f), 13, theme::pale);
+        text (g, "O", r.withTrimmedTop (r.getHeight() * .5f), 10, theme::pale);
+        return;
+    }
     // Section power switch: square face with the power symbol.
     const bool on = b.getToggleState();
     drawBox (g, b.getLocalBounds().toFloat().reduced (2.0f), on ? theme::powerFaceOn : theme::coal,

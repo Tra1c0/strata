@@ -1,9 +1,8 @@
-; Windows installer for Strata (Inno Setup 6). Built in CI:
-;   iscc /DAppVersion=0.4.0 /DBuildDir=<build>\Strata_artefacts\Release tools\installer\Strata.iss
+﻿; Windows installer for Strata (Inno Setup 6 or 7). Built in CI:
+;   iscc /DAppVersion=0.4.1 /DBuildDir=<build>\Strata_artefacts\Release tools\installer\Strata.iss
 ; Installs the VST3 into the common VST3 folder and the standalone app into Program Files.
-; A Strata already in the VST3 folder is handled like Install-Strata.ps1 does: the 0.2 prototype
-; (no moduleinfo.json) is renamed to Strata-0.2.vst3, an earlier build of this project moves to
-; %LOCALAPPDATA%\Strata\Backups (two copies with the same plugin ID would collide in the host).
+; Back up the program files before replacement. Never move or remove user folders.
+; Presets are owned by the user, including presets saved inside a program folder.
 
 #ifndef AppVersion
   #define AppVersion "0.0.0"
@@ -13,6 +12,12 @@
 #endif
 
 [Setup]
+#if Ver >= EncodeVer(7, 0, 0)
+SetupArchitecture=x64
+#endif
+DisableWelcomePage=no
+UsePreviousAppDir=yes
+UsePreviousSetupType=yes
 AppId={{254572EA-F7AE-5F7E-8E5A-EF02DDF7C341}
 AppName=Strata
 AppVersion={#AppVersion}
@@ -37,9 +42,33 @@ UninstallDisplayName=Strata {#AppVersion}
 Name: "de"; MessagesFile: "compiler:Languages\German.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
+[CustomMessages]
+de.ManageTitle=Strata verwalten
+en.ManageTitle=Manage Strata
+de.ManageFound=Gefundene Version %1
+en.ManageFound=Installed version %1
+de.ManageInfo=Schließe Strata und deine DAW. Eigene Presets bleiben bei beiden Optionen erhalten.
+en.ManageInfo=Close Strata and your DAW. Both options keep your own presets.
+de.Upgrade=Auf {#AppVersion} aktualisieren oder Installation reparieren
+en.Upgrade=Update to {#AppVersion} or repair installation
+de.Remove=Installierte Version deinstallieren
+en.Remove=Uninstall the installed version
+de.NoBackup=Die bisherige Version konnte nicht gesichert werden. Die Installation wurde gestoppt. Prüfe den freien Speicher und die Zugriffsrechte.
+en.NoBackup=Could not back up the existing version. Setup stopped. Check disk space and permissions.
+de.NoUninstaller=Die Deinstallation konnte nicht gestartet werden. Versuche es über die Windows-Einstellungen.
+en.NoUninstaller=Could not start the uninstaller. Try Windows Settings.
+de.Full=VST3 und Standalone-App
+en.Full=VST3 and standalone app
+de.Custom=Auswahl
+en.Custom=Custom
+
+[Messages]
+de.ConfirmUninstall=Möchtest du %1 deinstallieren?%n%nEigene Presets und Sicherungen bleiben erhalten.
+en.ConfirmUninstall=Uninstall %1?%n%nYour presets and backups will be kept.
+
 [Types]
-Name: "full"; Description: "VST3 und Standalone-App"
-Name: "custom"; Description: "Auswahl"; Flags: iscustom
+Name: "full"; Description: "{cm:Full}"
+Name: "custom"; Description: "{cm:Custom}"; Flags: iscustom
 
 [Components]
 Name: "vst3"; Description: "VST3-Plugin (Common Files\VST3)"; Types: full custom
@@ -49,7 +78,7 @@ Name: "app"; Description: "Standalone-App"; Types: full custom
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Components: app; Flags: unchecked
 
 [Files]
-Source: "{#BuildDir}\VST3\Strata.vst3\*"; DestDir: "{commoncf64}\VST3\Strata.vst3"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: vst3
+Source: "{#BuildDir}\VST3\Strata.vst3\*"; DestDir: "{commoncf64}\VST3\Strata.vst3"; Excludes: "*.strata"; Flags: recursesubdirs createallsubdirs ignoreversion; Components: vst3
 Source: "{#BuildDir}\Standalone\Strata.exe"; DestDir: "{app}"; Flags: ignoreversion; Components: app
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\THIRD_PARTY.md"; DestDir: "{app}"; Flags: ignoreversion
@@ -63,33 +92,144 @@ Name: "{autodesktop}\Strata"; Filename: "{app}\Strata.exe"; Tasks: desktopicon
 [Run]
 Filename: "{app}\Strata.exe"; Description: "{cm:LaunchProgram,Strata}"; Flags: nowait postinstall skipifsilent; Components: app
 
+[Registry]
+; The 0.2 NSIS uninstaller uses this flag to decide whether it owns the shared DLL.
+; Once Inno takes ownership, removing the old standalone must not remove the new VST3.
+Root: HKLM64; Subkey: "Software\Microsoft\Windows\CurrentVersion\Uninstall\StrataAudioSuite"; ValueType: dword; ValueName: "Vst"; ValueData: "0"; Flags: dontcreatekey; Components: vst3; Check: LegacyOwnsPlugin
+
 [Code]
-// Before files are copied: keep the 0.2 prototype under another name, back up an earlier build.
-procedure CurStepChanged(CurStep: TSetupStep);
+const
+  CurrentKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{254572EA-F7AE-5F7E-8E5A-EF02DDF7C341}_is1';
+  LegacyKey = 'Software\Microsoft\Windows\CurrentVersion\Uninstall\StrataAudioSuite';
+  ModulePath = '\Contents\x86_64-win\Strata.vst3';
+  InfoPath = '\Contents\Resources\moduleinfo.json';
 var
-  Installed, Prototype, Backups: String;
+  Maintenance: TInputOptionWizardPage;
+  Uninstaller: String;
+  FinishedRemoval: Boolean;
+
+function LegacyOwnsPlugin: Boolean;
+var
+  Flag: Cardinal;
 begin
-  if (CurStep = ssInstall) and WizardIsComponentSelected('vst3') then
+  Result := RegQueryDWordValue(HKLM64, LegacyKey, 'Vst', Flag) and (Flag = 1);
+end;
+
+function FindInstalled(var Version: String): Boolean;
+var
+  Dir, Candidate: String;
+begin
+  Result := False;
+  if RegQueryStringValue(HKLM64, CurrentKey, 'DisplayVersion', Version) then
   begin
-    Installed := ExpandConstant('{commoncf64}\VST3\Strata.vst3');
-    Prototype := ExpandConstant('{commoncf64}\VST3\Strata-0.2.vst3');
-    if DirExists(Installed) then
-    begin
-      if (not FileExists(Installed + '\Contents\Resources\moduleinfo.json')) and (not DirExists(Prototype)) then
-      begin
-        if not RenameFile(Installed, Prototype) then
-          Log('Could not rename the 0.2 prototype');
-      end
-      else
-      begin
-        Backups := ExpandConstant('{localappdata}\Strata\Backups');
-        ForceDirectories(Backups);
-        if not RenameFile(Installed, Backups + '\Strata-' + GetDateTimeString('yyyy-mm-dd_hh-nn-ss', '-', '-') + '.vst3') then
-        begin
-          Log('Could not back up the earlier build; it is replaced');
-          DelTree(Installed, True, True, True);
-        end;
-      end;
-    end;
+    if not RegQueryStringValue(HKLM64, CurrentKey, 'InstallLocation', Dir) then exit;
+    if not RegQueryStringValue(HKLM64, CurrentKey, 'UninstallString', Candidate) then exit;
+    Candidate := RemoveQuotes(Candidate);
+    if CompareText(ExtractFileDir(Candidate), RemoveBackslashUnlessRoot(Dir)) <> 0 then exit;
+    if CompareText(ExtractFileName(Candidate), 'unins000.exe') <> 0 then exit;
+  end
+  else
+  begin
+    if not RegQueryStringValue(HKLM64, LegacyKey, 'DisplayVersion', Version) then exit;
+    if not RegQueryStringValue(HKLM64, LegacyKey, 'UninstallString', Candidate) then exit;
+    Candidate := RemoveQuotes(Candidate);
+    if CompareText(Candidate, ExpandConstant('{commonpf64}\Strata Audio\Strata\Deinstallieren.exe')) <> 0 then exit;
   end;
+  if not FileExists(Candidate) then exit;
+  Uninstaller := Candidate;
+  Result := True;
+end;
+
+procedure InitializeWizard;
+var
+  Version: String;
+begin
+  if WizardSilent then exit;
+  if not FindInstalled(Version) then exit;
+  Maintenance := CreateInputOptionPage(wpWelcome, CustomMessage('ManageTitle'),
+    FmtMessage(CustomMessage('ManageFound'), [Version]), CustomMessage('ManageInfo'), True, False);
+  Maintenance.Add(CustomMessage('Upgrade'));
+  Maintenance.Add(CustomMessage('Remove'));
+  Maintenance.SelectedValueIndex := 0;
+end;
+
+function NextButtonClick(CurPageID: Integer): Boolean;
+var
+  Status: Integer;
+begin
+  Result := True;
+  if Maintenance = nil then exit;
+  if CurPageID <> Maintenance.ID then exit;
+  if Maintenance.SelectedValueIndex <> 1 then exit;
+  Result := False;
+  { The installed uninstaller supplies its own confirmation. No silent switches. }
+  if not Exec(Uninstaller, '', '', SW_SHOW, ewNoWait, Status) then
+  begin
+    MsgBox(CustomMessage('NoUninstaller'), mbError, MB_OK);
+    exit;
+  end;
+  { The uninstaller now owns confirmation and completion. Queue the close
+    until NextButtonClick has returned, avoiding a second setup session. }
+  FinishedRemoval := True;
+  PostMessage(WizardForm.Handle, $0010, 0, 0);
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  if FinishedRemoval then
+  begin
+    Cancel := True;
+    Confirm := False;
+  end;
+end;
+
+function SaveOne(const Source, Destination: String): Boolean;
+begin
+  Result := True;
+  if not FileExists(Source) then exit;
+  Log('Backing up ' + Source + ' to ' + Destination);
+  if not ForceDirectories(ExtractFileDir(Destination)) then
+  begin
+    Result := False;
+    exit;
+  end;
+#if Ver >= EncodeVer(6, 4, 0)
+  Result := CopyFile(Source, Destination, True);
+#else
+  Result := FileCopy(Source, Destination, True);
+#endif
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Bundle, Backups, Base, Target, Previous, AppFile: String;
+  Index: Integer;
+begin
+  { Only copy known binaries and metadata. Inno handles replacement and rollback.
+    A failed backup must never result in deleting a directory or a preset. }
+  Result := CustomMessage('NoBackup');
+  Base := ExpandConstant('{localappdata}\Strata\Backups\') + GetDateTimeString('yyyy-mm-dd_hh-nn-ss', '-', '-');
+  Backups := Base;
+  Index := 0;
+  while DirExists(Backups) do
+  begin
+    Index := Index + 1;
+    Backups := Base + '-' + IntToStr(Index);
+  end;
+  if WizardIsComponentSelected('app') then
+  begin
+    AppFile := ExpandConstant('{app}\Strata.exe');
+    if not SaveOne(AppFile, Backups + '\Strata.exe') then exit;
+  end;
+  if WizardIsComponentSelected('vst3') then
+  begin
+    Bundle := ExpandConstant('{commoncf64}\VST3\Strata.vst3');
+    Target := Backups + '\Strata.vst3';
+    if not SaveOne(Bundle + ModulePath, Target + ModulePath) then exit;
+    if not SaveOne(Bundle + InfoPath, Target + InfoPath) then exit;
+    Previous := ExpandConstant('{commoncf64}\VST3\Strata-0.2.vst3');
+    if (not FileExists(Bundle + InfoPath)) and (not DirExists(Previous)) then
+      if not SaveOne(Bundle + ModulePath, Previous + ModulePath) then exit;
+  end;
+  Result := '';
 end;

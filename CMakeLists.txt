@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 4.2)
 
-project(Strata VERSION 0.4.0 LANGUAGES C CXX)
+project(Strata VERSION 0.4.1 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -65,11 +65,7 @@ juce_add_plugin(Strata
 juce_add_binary_data(StrataAssets
     SOURCES
         assets/phrase.pcm
-        assets/pickup.png
-        assets/drive.png
-        assets/amp.png
-        assets/speaker.png
-        assets/post.png)
+        assets/pickup.png)
 
 # Plugin sources and JUCE modules, shared by the plugin and the test program.
 add_library(SharedCode INTERFACE)

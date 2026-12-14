@@ -25,6 +25,8 @@ enum Param : int
     Band1, Band2, Band3, Band4, Band5, Band6, Band7, Band8, Chug, ChugFreq,
     Chorus, Rate, Delay, TimeMs, Feedback, Reverb, Decay, Doubler, DoublerSpread,
     Transpose,
+    // Append only. Existing host and MIDI indices stay fixed.
+    FineFirst, FineLast = FineFirst + 30,
     Count
 };
 
@@ -130,7 +132,45 @@ inline constexpr std::array<Definition, Count> defs {{
     { "doubler_spread", "Spread", "ms", 5, 30, 14 },
     // Phase 4. A choice so hosts show semitones: entry 12 is no change, 0 is -12, 24 is +12.
     { "transpose", "Transpose", "", 0, 24, 12, 24 },
+    { "eq31_20", "Fine 20 Hz", "dB", -12, 12, 0 },
+    { "eq31_25", "Fine 25 Hz", "dB", -12, 12, 0 },
+    { "eq31_31p5", "Fine 31.5 Hz", "dB", -12, 12, 0 },
+    { "eq31_40", "Fine 40 Hz", "dB", -12, 12, 0 },
+    { "eq31_50", "Fine 50 Hz", "dB", -12, 12, 0 },
+    { "eq31_63", "Fine 63 Hz", "dB", -12, 12, 0 },
+    { "eq31_80", "Fine 80 Hz", "dB", -12, 12, 0 },
+    { "eq31_100", "Fine 100 Hz", "dB", -12, 12, 0 },
+    { "eq31_125", "Fine 125 Hz", "dB", -12, 12, 0 },
+    { "eq31_160", "Fine 160 Hz", "dB", -12, 12, 0 },
+    { "eq31_200", "Fine 200 Hz", "dB", -12, 12, 0 },
+    { "eq31_250", "Fine 250 Hz", "dB", -12, 12, 0 },
+    { "eq31_315", "Fine 315 Hz", "dB", -12, 12, 0 },
+    { "eq31_400", "Fine 400 Hz", "dB", -12, 12, 0 },
+    { "eq31_500", "Fine 500 Hz", "dB", -12, 12, 0 },
+    { "eq31_630", "Fine 630 Hz", "dB", -12, 12, 0 },
+    { "eq31_800", "Fine 800 Hz", "dB", -12, 12, 0 },
+    { "eq31_1000", "Fine 1 kHz", "dB", -12, 12, 0 },
+    { "eq31_1250", "Fine 1.25 kHz", "dB", -12, 12, 0 },
+    { "eq31_1600", "Fine 1.6 kHz", "dB", -12, 12, 0 },
+    { "eq31_2000", "Fine 2 kHz", "dB", -12, 12, 0 },
+    { "eq31_2500", "Fine 2.5 kHz", "dB", -12, 12, 0 },
+    { "eq31_3150", "Fine 3.15 kHz", "dB", -12, 12, 0 },
+    { "eq31_4000", "Fine 4 kHz", "dB", -12, 12, 0 },
+    { "eq31_5000", "Fine 5 kHz", "dB", -12, 12, 0 },
+    { "eq31_6300", "Fine 6.3 kHz", "dB", -12, 12, 0 },
+    { "eq31_8000", "Fine 8 kHz", "dB", -12, 12, 0 },
+    { "eq31_10000", "Fine 10 kHz", "dB", -12, 12, 0 },
+    { "eq31_12500", "Fine 12.5 kHz", "dB", -12, 12, 0 },
+    { "eq31_16000", "Fine 16 kHz", "dB", -12, 12, 0 },
+    { "eq31_20000", "Fine 20 kHz", "dB", -12, 12, 0 },
 }};
+
+inline constexpr std::array<double, 31> thirdOctaves {
+    20, 25, 31.5, 40, 50, 63, 80, 100, 125, 160, 200, 250, 315, 400, 500, 630,
+    800, 1000, 1250, 1600, 2000, 2500, 3150, 4000, 5000, 6300, 8000, 10000, 12500, 16000, 20000
+};
+inline constexpr std::array<double, 8> broadCentres { 80, 160, 320, 640, 1250, 2500, 5000, 10000 };
+static_assert (FineLast - FineFirst + 1 == (int) thirdOctaves.size());
 
 // Semitones of the Transpose entry.
 inline float semitones (float transposeIndex) { return transposeIndex - 12.0f; }

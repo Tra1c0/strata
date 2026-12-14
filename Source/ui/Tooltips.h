@@ -70,6 +70,8 @@ inline const char* tooltipFor (int param)
         case Decay: return "Reverb time.";
         default: break;
     }
+    if (param >= FineFirst && param <= FineLast)
+        return "Third-octave level. Shift for fine changes, arrows for 0.1 dB, double-click for 0 dB.";
     if (param >= Band1 && param <= Band8)
         return "Boost or cut this octave band.";
     return "";

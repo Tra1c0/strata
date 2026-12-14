@@ -212,3 +212,90 @@ TEST_CASE ("gate can listen to the enhanced DI", "[phase3]")
     };
     REQUIRE (level (0) - level (1) > 20);
 }
+
+TEST_CASE ("31 independent third-octave filters hit their centre gains in stereo", "[phase3][eq31]")
+{
+    auto values = defaults();
+    for (int i = Band1; i <= Band8; ++i) values[(size_t) i] = 0;
+    for (size_t i = 0; i < thirdOctaves.size(); ++i)
+    {
+        const auto freq = (float) thirdOctaves[i];
+        const auto dry = sine (freq, .1f, 96000);
+        const auto inputDb = rmsDb (dry, 48000);
+        for (const float gain : { -6.f, 6.f })
+        {
+            CAPTURE (freq, gain);
+            eq::EqStage stage;
+            stage.prepare (48000);
+            auto v = values;
+            v[FineFirst + i] = gain;
+            stage.configure (v);
+            std::vector<float> l (dry), r (dry);
+            for (float& x : r) x *= -.5f;
+            for (size_t j = 0; j < l.size(); j += ChunkSize)
+            {
+                Chunk chunk { { l.data() + j, r.data() + j }, nullptr, ChunkSize };
+                stage.process (chunk, v);
+            }
+            REQUIRE (std::abs (rmsDb (l, 48000) - inputDb - gain) < .02);
+            REQUIRE (std::abs (rmsDb (r, 48000) - inputDb + 20 * std::log10 (2.) - gain) < .02);
+        }
+    }
+}
+
+TEST_CASE ("EQ bypass silences CHUG and both EQ banks", "[phase3][eq31]")
+{
+    auto v = defaults();
+    v[Equalizer] = 0;
+    v[Chug] = 12;
+    for (size_t i = 0; i < thirdOctaves.size(); ++i) v[FineFirst + i] = 3;
+    auto dry = sine (120, .5f, 24000);
+    auto l = dry, r = dry;
+    eq::EqStage stage;
+    stage.prepare (48000);
+    stage.configure (v);
+    for (size_t j = 0; j < dry.size(); j += ChunkSize)
+    {
+        Chunk chunk { { l.data() + j, r.data() + j }, nullptr, ChunkSize };
+        stage.process (chunk, v);
+    }
+    REQUIRE (l == dry);
+    REQUIRE (r == dry);
+    REQUIRE (stage.chugCut() < 1.e-6f);
+}
+
+TEST_CASE ("third-octave bank respects Nyquist and clears tails when flattened", "[phase3][eq31]")
+{
+    for (float rate : { 32000.f, 44100.f, 48000.f, 96000.f, 192000.f })
+    {
+        CAPTURE (rate);
+        eq::GraphicBank bank;
+        bank.prepare (rate);
+        auto v = defaults();
+        v[FineLast - 1] = v[FineLast] = 12;
+        bank.configure (v);
+        float l[ChunkSize] { 1.f }, r[ChunkSize] {};
+        Chunk chunk { { l, r }, nullptr, ChunkSize };
+        bank.process (chunk);
+        if (rate < 40000) REQUIRE (std::abs (l[0] - 1.f) < 1.e-7f);
+        else REQUIRE (l[0] > 1.01f);
+        for (int i = FineFirst; i <= FineLast; ++i) v[(size_t) i] = i % 2 == 0 ? 12.f : -12.f;
+        bank.configure (v);
+        float peak = 0;
+        for (int repeat = 0; repeat < 3000; ++repeat)
+        {
+            std::fill_n (l, ChunkSize, 0.f);
+            bank.process (chunk);
+            for (auto x : l) peak = std::isfinite (x) ? std::max (peak, std::abs (x)) : INFINITY;
+        }
+        REQUIRE (peak < 50);
+        bank.configure (defaults());
+        std::fill_n (l, ChunkSize, .25f);
+        bank.process (chunk);
+        for (int j = 0; j < ChunkSize; ++j)
+        {
+            REQUIRE (std::abs (l[j] - .25f) < 1.e-7f);
+            REQUIRE (std::abs (r[j]) < 1.e-7f);
+        }
+    }
+}
