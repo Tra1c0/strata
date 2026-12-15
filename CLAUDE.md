@@ -1,5 +1,7 @@
 # Strata · Übergaben
 
+**Obsidian R1 für 0.4.5** [Referenzen, Generator und Testweg](docs/handoff/2026-12-15-obsidian-r1.md). Zwei neue Rhythmus-Abstimmungen, fünf öffentliche NAM-Referenzen und eine duale V30-Box. Der Generator baut die Presets lokal. Keine neuen Audio-Parameter.
+
 **0.4.5 · Hardware-Oberfläche** [Übergabe, Bedienung und Prüfungen](docs/handoff/2026-12-15-hardware-ui.md). Baut auf 2721cb5 auf. Nur Darstellung und Bedienung. DSP, 118 Parameter und gespeicherter Zustand bleiben gleich.
 
 **0.4.4 · Amp Gen 2** [Änderungen, Bedienung, Tests und offene Fragen](docs/handoff/2026-12-14-amp-gen2.md). Die neuen Werksprogramme 7 bis 9 mit unverändertem Input vergleichen. AMP und CAB haben getrennte Gen-2-Schalter. Die Pegelkorrektur für Glass II ist im Abschnitt „Korrektur nach dem ersten Build“ dokumentiert.

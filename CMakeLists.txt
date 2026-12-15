@@ -152,3 +152,8 @@ target_compile_definitions(StrataTests PRIVATE
 target_link_libraries(StrataTests PRIVATE SharedCode Catch2::Catch2WithMain)
 catch_discover_tests(StrataTests DISCOVERY_MODE PRE_TEST)
 add_dependencies(StrataTests strata-render)
+
+# Optional local R1 reference runs use the plugin's complete v3 preset loader,
+# including both long IR slots. No model or audio is downloaded by the build.
+add_executable(strata-reference EXCLUDE_FROM_ALL tools/rigmatch/reference/Render.cpp)
+target_link_libraries(strata-reference PRIVATE SharedCode)
