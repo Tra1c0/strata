@@ -14,5 +14,5 @@ def bundle():
 
 
 if __name__ == "__main__":
-    with Path("Strata-R1.html").open("x", encoding="utf-8") as f:
+    with Path("Strata-R1.1.html").open("x", encoding="utf-8") as f:
         f.write(bundle())

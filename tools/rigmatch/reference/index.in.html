@@ -1,27 +1,31 @@
 <!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Strata · Obsidian R1</title>
+<title>Strata · Obsidian R1.1</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;padding:30px 16px 70px;background:#101114;color:#f5f2ee;max-width:820px;font:15px/1.5 system-ui}header{font-weight:bold;letter-spacing:4px}header b,a{color:#ff9059}small,label,p,summary{color:#bec2cb}h1{font-size:clamp(29px,5vw,46px);margin:18px 0 0;letter-spacing:-.04em}p{margin:8px 0 16px}article{padding:18px;background:#1a1d22;border:1px solid #353941;border-radius:8px;margin:12px 0}button,input,select{font:bold 14px system-ui;color:#eee;background:#262a30;border:1px solid #474e59;padding:10px;border-radius:5px;max-width:100%}button,select,summary{cursor:pointer}button:disabled{opacity:.5;cursor:wait}#run{color:#140e09;background:#ff9059;border-color:#ff9059}section,div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}div{justify-content:space-between;padding:9px 0;border-bottom:1px solid #33373b}label{display:block;margin-bottom:5px}input{width:88px}#msg{display:block;margin-top:12px;color:#90e3da;white-space:pre-line}#local{width:100%;margin-top:12px}summary{font-weight:bold}a{text-underline-offset:3px}select{width:100%}
+*{box-sizing:border-box}body{margin:auto;padding:30px 16px 70px;background:#101114;color:#f5f2ee;max-width:820px;font:15px/1.5 system-ui}header{font-weight:bold;letter-spacing:4px}header b,a{color:#ff9059}small,label,p,summary{color:#bec2cb}h1{font-size:clamp(29px,5vw,46px);margin:18px 0 0;letter-spacing:-.04em}p{margin:8px 0 16px}article{padding:18px;background:#1a1d22;border:1px solid #353941;border-radius:8px;margin:12px 0}button,input,select{font:bold 14px system-ui;color:#eee;background:#262a30;border:1px solid #474e59;padding:10px;border-radius:5px;max-width:100%}button,select,summary{cursor:pointer}button:disabled{opacity:.5;cursor:wait}#run{color:#140e09;background:#ff9059;border-color:#ff9059}section,div{display:flex;align-items:center;gap:12px;flex-wrap:wrap}div{justify-content:space-between;padding:9px 0;border-bottom:1px solid #33373b}label{display:block;margin-top:12px;margin-bottom:5px}input{width:88px}small{display:block}main a{overflow-wrap:anywhere}#msg{display:block;margin-top:12px;color:#90e3da;white-space:pre-line}#local{width:100%;margin-top:12px}summary{font-weight:bold}a{text-underline-offset:3px}select{width:100%}
 </style>
 <header><b>///</b> STRATA &nbsp; · &nbsp; 0.4.5</header>
-<h1>Obsidian R1</h1>
-<p>Spiel die zwei Rhythmus-Presets direkt mit deiner Siebensaiter oder vergleiche sie mit fünf öffentlichen NAM-Captures.</p>
+<h1>Obsidian R1.1</h1>
+<p>Core spielt mit der internen Box. V30 mischt zwei SMG-Impulsantworten. Beide R1.1-Presets lassen mehr Pegeldynamik durch und schließen das Gate früher.</p>
 <article>
 <label for="rig">Preset-Auswahl</label>
-<select id="rig"><option value="all">Alle neun Presets</option><option value="built">Offline · Core und Edge Stock</option></select>
-<p id="info"></p>
+<select id="rig"><option value="all">Alle elf Presets · R1.1 und bisherige Bank</option>
+<option value="new">R1.1 · nur Core und V30</option>
+<option value="built">Offline · R1.1 Core, R1 Core und Edge Stock</option>
+<option value="heads">Amp-Vergleich · gleiche Signalkette</option>
+<option value="legacy">Originalbank · neun Presets</option></select>
+<p id="info"></p><small id="details"></small>
 <label for="trim">Input in dB · live mit 0 beginnen und in AMP über SET INPUT einmessen</label>
 <section><input id="trim" type="number" step=".01" min="-24" max="24" value="0"><button id="run">Presets erzeugen</button></section>
 <output id="msg" aria-live="polite"></output>
 </article>
-<p>Beim Klick lädt dein Browser nur die benötigten öffentlichen Dateien von GitHub und prüft SHA-256. Die Presets entstehen lokal. Keine DI nötig. Externe Modelle und IRs bleiben an die Bedingungen ihrer Urheber gebunden. Die fertigen Presets enthalten Kopien. Bitte privat verwenden.</p>
+<p>Beim Klick auf „Presets erzeugen“ lädt dein Browser nur die benötigten öffentlichen Dateien von GitHub und prüft SHA-256. Die Presets entstehen lokal. Keine DI nötig. Externe Modelle und IRs bleiben an die Bedingungen ihrer Urheber gebunden. Die fertigen Presets enthalten Kopien. Bitte privat verwenden.</p>
 <details open><summary>Quellen und manuelle Dateiauswahl</summary>
 <small>Wenn der Browser einen Download blockiert, öffne den Dateilink, speichere die Originaldatei und wähle sie unten aus. Der Dateiname spielt keine Rolle.</small>
 <main></main><input id="local" type="file" accept=".nam,.wav" multiple>
 </details>
 <article><strong>In Strata öffnen</strong>
-<p>ZIP entpacken und im Preset-Browser über das Ordnersymbol eine .strata-Datei auswählen. Bei einem einzelnen Preset entfällt das Entpacken. Starte mit niedrigem Abhörpegel. Die Presets wählen IN 1. Falls nötig IN 2 einstellen. Nach dem Einmessen den gleichen Input für alle Vergleiche verwenden.</p>
-<small>Die NAM-Presets setzen 13 dBu als gemeinsame virtuelle Referenz voraus und gleichen den Unterschied per Gain aus. Capture-Kalibrierung bleibt aus. Am Mark V stammt der Wert von 18 dBu aus der Beschreibung. Im Rectifier ist das Cabinet enthalten. Die Trainingsdatenprüfung dieses Modells ist als fehlgeschlagen markiert. Er dient nur zum Gegenhören.</small></article>
+<p>ZIP entpacken und im Preset-Browser über das Ordnersymbol eine .strata-Datei auswählen. Bei einem einzelnen Preset entfällt das Entpacken. Starte mit niedrigem Abhörpegel. IN 1 oder IN 2 prüfen. Beim Öffnen eines Presets bleibt der gewählte Eingang erhalten. Nach dem Einmessen den gleichen Input für alle Vergleiche verwenden.</p>
+<small>Für leise Ausklänge das Gate in FX2 absenken oder das bisherige R1 probieren. R1.1 startet bei −54 dB und 18 ms. Die NAM-Presets setzen 13 dBu als gemeinsame virtuelle Referenz voraus und gleichen den Unterschied per Gain aus. Capture-Kalibrierung bleibt aus. Am Mark V stammt der Wert von 18 dBu aus der Beschreibung. Im Rectifier ist das Cabinet enthalten. Die Trainingsdatenprüfung dieses Modells ist als fehlgeschlagen markiert. Er dient nur zum Gegenhören.</small></article>
 <script>
 /*BANK_JS*/
 /*PACK_JS*/
@@ -44,6 +48,9 @@ for (const [id,ref] of Object.entries(bank.assets)){
 }
 function selection(){
   const v=$('rig').value
+  if(v==='heads')return bank.comparison.map(id=>bank.rigs.find(r=>r.id===id))
+  if(v==='legacy')return bank.rigs.slice(0,9)
+  if(v==='new')return bank.rigs.slice(9)
   return bank.rigs.filter(r=>v==='all'||(v==='built'&&!r.cab&&!r.model)||r.id===v)
 }
 function needs(rigs){
@@ -51,7 +58,12 @@ function needs(rigs){
 }
 function update(){
   const rigs=selection(),n=needs(rigs).filter(k=>!data[k]).length
-  $('info').textContent=rigs.length+' Preset'+(rigs.length>1?'s':'')+' · '+(n?n+' externe Dateien benötigt':'bereit für Offline-Export')
+  const mode=$('rig').value
+  $('details').textContent=mode==='heads' ?
+    'Sieben Presets mit identischem FX1, Gate, Vector und V30-Mix. EQ, Damping und Impact sind aus. Die vier NAM-Heads laufen mit den Pegelkorrekturen ihrer Captures. Zum Hören die Lautheit über Output angleichen.' :
+    (mode==='full'?'Der Rectifier enthält bereits eine Box. Seine Trainingsdatenprüfung ist fehlgeschlagen.':
+    (mode==='legacy'?'Die bisherigen neun Dateien bleiben unverändert.':'Für den Einstieg Preset 10 oder 11 wählen. Presets 01 bis 09 bleiben unverändert.'))
+  $('info').textContent=rigs.length+' Preset'+(rigs.length>1?'s':'')+' · '+(n?n+(n===1?' externe Datei benötigt':' externe Dateien benötigt'):'bereit für Offline-Export')
 }
 $('rig').onchange=update
 update()
@@ -62,6 +74,7 @@ async function accept(id,bytes){
 $('local').onchange=async e=>{
   let count=0
   const files=Array.from(e.target.files)
+  e.target.value=''
   for(const file of files){
     if(file.size>500000)continue
     const bytes=new Uint8Array(await file.arrayBuffer())
@@ -82,18 +95,22 @@ $('run').onclick=async()=>{
   $('run').disabled=true
   try{
     const input=$('trim').valueAsNumber, rigs=selection()
+    const mode=$('rig').value==='heads'?'heads':'rig'
+    $('rig').disabled=$('trim').disabled=$('local').disabled=true
     if(!Number.isFinite(input)||Math.abs(input)>24)throw Error('Input muss zwischen −24 und +24 dB liegen.')
     report('Dateien werden geprüft …')
-    await Promise.allSettled(needs(rigs).map(load))
+    const required=needs(rigs)
+    if(required.length && !globalThis.crypto?.subtle)throw Error('Für die Dateiprüfung diese HTML-Datei lokal in einem aktuellen Browser öffnen.')
+    const results=await Promise.allSettled(required.map(load))
     const missing=needs(rigs).filter(id=>!data[id])
-    if(missing.length)throw Error('Bitte manuell laden und unten auswählen · '+missing.map(id=>bank.assets[id].title).join(', '))
-    const files=rigs.map(r=>[r.name+'.strata',Bank.build(bank,r,data,input)])
+    if(missing.length)throw Error('Bitte die folgenden Originaldateien manuell laden und unten auswählen.\n'+missing.map(id=>bank.assets[id].title+' · '+results[required.indexOf(id)].reason?.message).join('\n'))
+    const files=rigs.map(r=>[(mode==='heads'?'AB - ':'')+r.name+'.strata',Bank.build(bank,r,data,input,mode)])
     const a=document.createElement('a')
     a.href=URL.createObjectURL(files.length>1?makeZip(files):new Blob([files[0][1]],{type:'application/octet-stream'}))
-    a.download=files.length>1?'Strata-R1-Presets.zip':files[0][0]
+    a.download=files.length>1? (mode==='heads'?'Strata-R1.1-Heads.zip':'Strata-R1.1-Presets.zip'):files[0][0]
     document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),30000)
     report('Download gestartet · '+a.download)
   }catch(e){report(e.message)}
-  finally{$('run').disabled=false;update()}
+  finally{$('run').disabled=$('rig').disabled=$('trim').disabled=$('local').disabled=false;update()}
 }
 </script></html>

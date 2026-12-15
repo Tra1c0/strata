@@ -1,5 +1,7 @@
 # Strata · Übergaben
 
+**Obsidian R1.1 für 0.4.5** [Rhythmus-Presets, Amp-Vergleich und Dynamikmessung](docs/handoff/2026-12-15-obsidian-r1-1.md). Nummern 10 und 11 ergänzen die bisherige Bank. Für Vergleiche mit gleicher Kette im Generator den Modus „Amp-Vergleich“ wählen.
+
 **Obsidian R1 für 0.4.5** [Referenzen, Generator und Testweg](docs/handoff/2026-12-15-obsidian-r1.md). Zwei neue Rhythmus-Abstimmungen, fünf öffentliche NAM-Referenzen und eine duale V30-Box. Der Generator baut die Presets lokal. Keine neuen Audio-Parameter.
 
 **0.4.5 · Hardware-Oberfläche** [Übergabe, Bedienung und Prüfungen](docs/handoff/2026-12-15-hardware-ui.md). Baut auf 2721cb5 auf. Nur Darstellung und Bedienung. DSP, 118 Parameter und gespeicherter Zustand bleiben gleich.

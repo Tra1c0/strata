@@ -61,36 +61,58 @@ const Bank = (() => {
     return raw
   }
 
-  function build(bank, rig, data, input) {
+  // The head test shares every stage before and after the amp, including Vector.
+  // Leave the internal head controls intact. The optional Full Rig stays separate.
+  function parameters(bank, rig, input, mode='rig') {
+    if (!['rig','heads'].includes(mode)) throw Error('Modus')
+    if (mode === 'heads' && !bank.comparison.includes(rig.id)) throw Error('Kein einzelner Amp mit V30')
     if (!Number.isFinite(input) || Math.abs(input)>24) throw Error('Input außerhalb ±24 dB')
     const ref = rig.model && bank.assets[rig.model]
     const full = ref && ref.kind === 'full-rig'
     if (full && rig.cab) throw Error('Full Rig mit zweiter Box')
     if (rig.model && !ref) throw Error('Modell fehlt')
     const p = {...bank.base, ...rig.controls, input}
-    let capture = ''
     if (ref) {
-      if (!data[rig.model]) throw Error('NAM fehlt')
       // AmpSlot maps Gain to (value-50)*0.4 dB. 13 dBu is a common assumed reference,
       // not a measured interface value. Do not apply a second calibration.
       Object.assign(p, {amp_model:3,amp_gen2:0,amp_gain:50+(13-ref.dbu)/0.4,
         amp_bass:0,amp_mid:0,amp_treble:0,amp_presence:0,amp_master:0,
         amp_resonance:0,amp_damping:0,amp_impact:0,cab_on:full?0:1})
-      capture = ' file="'+escapeXml(ref.title)+'.nam" json="'+escapeXml(data[rig.model])+'"'
     }
-    let slots = ''
     if (rig.cab) {
       const mix = rig.cab
       if (!(mix>0 && mix<=1)) throw Error('IR-Mischverhältnis')
-      for (const [k,id] of ['57','440'].entries()) {
-        if (!data[id]) throw Error('V30 fehlt')
-        slots += '<Slot index="'+k+'" rate="96000" name="SMG_UK_V30 '+id+'_dc.wav" data="'+data[id]+'"/>'
-      }
       Object.assign(p,{cab_gen2:0,cab_model:3,cab_b_model:3,cab_b_on:mix===1?0:1,
         cab_a_level:20*Math.log10(mix),cab_b_level:mix===1?0:20*Math.log10(1-mix)})
       if (p.cab_a_level < -18 || p.cab_b_level < -18) throw Error('Pegelbereich')
     }
+    if (mode === 'heads') {
+      const source = bank.rigs.find(r=>r.id==='tight')
+      const common = parameters(bank,source,input)
+      for (const key of Object.keys(p)) {
+        if (!key.startsWith('amp_')) p[key] = common[key]
+      }
+      Object.assign(p,{amp_damping:0,amp_impact:0,eq_on:0,output:-6})
+    }
     if (Object.keys(p).length!==118 || !Object.values(p).every(Number.isFinite)) throw Error('Parameter')
+    return p
+  }
+
+  function build(bank, rig, data, input, mode='rig') {
+    const p = parameters(bank,rig,input,mode)
+    const ref = rig.model && bank.assets[rig.model]
+    const full = ref && ref.kind === 'full-rig'
+    let capture = '', slots = ''
+    if (ref) {
+      if (!data[rig.model]) throw Error('NAM fehlt')
+      capture = ' file="'+escapeXml(ref.title)+'.nam" json="'+escapeXml(data[rig.model])+'"'
+    }
+    if (rig.cab) {
+      for (const [k,id] of ['57','440'].entries()) {
+        if (!data[id]) throw Error('V30 fehlt')
+        slots += '<Slot index="'+k+'" rate="96000" name="SMG_UK_V30 '+id+'_dc.wav" data="'+data[id]+'"/>'
+      }
+    }
     const params=Object.entries(p).map(([k,v])=>'<PARAM id="'+escapeXml(k)+'" value="'+v+'"/>').join('')
     const xml='<STRATA version="3" program="7" inputChannel="0"><PARAMETERS>'+params+
       '</PARAMETERS><Impulse name="" length="0" data="0."/><Impulses>'+slots+
@@ -102,6 +124,6 @@ const Bank = (() => {
     bytes.set(body,8)
     return bytes
   }
-  return {check,build,binary}
+  return {check,build,binary,parameters}
 })()
 if (typeof module !== 'undefined') module.exports = Bank

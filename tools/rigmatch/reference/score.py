@@ -23,8 +23,22 @@ def evaluate(renders):
     return {k: np.mean(abs(shape-reference), axis=1) for k,shape in shapes.items() if k != "full"}
 
 
+def select_rigs(bank, mode):
+    if mode == "heads":
+        return [r for r in bank["rigs"] if r["id"] in bank["comparison"]]
+    if mode == "legacy":
+        return bank["rigs"][:9]
+    if mode == "all":
+        return bank["rigs"]
+    raise ValueError("Unknown bank")
+
+
 if __name__ == "__main__":
-    rigs = json.loads(Path(__file__).with_name("bank.json").read_text(encoding="utf-8"))["rigs"]
+    import argparse
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--mode", choices=("all", "legacy", "heads"), default="all")
+    bank = json.loads(Path(__file__).with_name("bank.json").read_text(encoding="utf-8"))
+    rigs = select_rigs(bank, parser.parse_args().mode)
     data = {r["id"]: np.fromfile(r["id"]+".test", "<f4").astype(float).reshape(5,-1)
             for r in rigs if r["id"] != "full"}
     for key, scores in evaluate(data).items():
