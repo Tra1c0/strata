@@ -147,3 +147,17 @@ jobs:
             build/Strata_artefacts/Release/Standalone/Strata.exe
             build/Strata_artefacts/Release/Install-Strata.ps1
             build/Strata_artefacts/Release/Strata-installieren.cmd
+
+      - name: Render factory UI pages from the native editor
+        shell: pwsh
+        run: |
+          & build/Release/StrataTests.exe "render editor pages to images"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $dir = Join-Path ([System.IO.Path]::GetTempPath()) "strata-snapshots"
+          New-Item -ItemType Directory -Force -Path build/ui-preview | Out-Null
+          Copy-Item "$dir/*.png" build/ui-preview
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Strata-UI
+          path: build/ui-preview/*.png
+          if-no-files-found: error

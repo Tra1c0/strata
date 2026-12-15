@@ -30,8 +30,8 @@ class EqualizerPanel final : public juce::Component
     Bindings& bindings;
     std::array<Strip, 39> strips;
     FaceButton fine { "31 FINE" }, broad { "8 BROAD" }, flat { "FLAT BANK" }, all { "RESET EQ" };
-    FaceButton groups[5] { FaceButton ("SUB"), FaceButton ("BASS"), FaceButton ("BODY"),
-                           FaceButton ("ATTACK"), FaceButton ("AIR") };
+    FaceButton groups[5] { FaceButton ("SUB"), FaceButton ("CHUG / THUMP"), FaceButton ("BOX / MUD"),
+                           FaceButton ("DJENT BITE / ATTACK"), FaceButton ("AIR / EDGE") };
     FaceButton steps[4] { FaceButton ("-1"), FaceButton ("-0.1"), FaceButton ("+0.1"), FaceButton ("+1") };
     FaceButton clear { "UNLINK" };
     Knob chug, frequency;

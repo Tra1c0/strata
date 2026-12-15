@@ -92,6 +92,7 @@ TEST_CASE ("render editor pages to images", "[.snapshot]")
     for (int i = 0; i < 6; ++i)
     {
         editor.showSection ((Section) (i + 1));
+        editor.refreshFromState();
         const auto image = editor.createComponentSnapshot (editor.getLocalBounds(), true, 1.0f);
         juce::PNGImageFormat png;
         juce::FileOutputStream out (dir.getChildFile (juce::String (names[i]) + ".png"));
@@ -138,6 +139,19 @@ TEST_CASE ("render editor pages to images", "[.snapshot]")
         hit->setToggleState (true, juce::sendNotificationSync);
     }
     shot ("11-eq-linked");
+    for (int i = 0; i < 3; ++i)
+    {
+        p.setCurrentProgram (7 + i);
+        editor.showSection (Section::Amp);
+        editor.refreshFromState();
+        shot ("12-head-" + juce::String (i));
+    }
+    editor.showSection (Section::Cab);
+    auto* slot = dynamic_cast<juce::Button*> (locate (editor, "cabView1"));
+    REQUIRE (slot != nullptr);
+    slot->onClick();
+    editor.refreshFromState();
+    shot ("13-ir-mixer");
     editor.setSize (840, 515);
     juce::PNGImageFormat png;
     juce::FileOutputStream small (dir.getChildFile ("7-small-fx1.png"));
@@ -345,6 +359,12 @@ TEST_CASE ("hardware controls change attached parameters and recall a post mix",
     for (auto id : { Drive, Gain, CabALevel, Body, TimeMs })
     {
         editor.showSection (sectionOf (id));
+        if (id == CabALevel)
+        {
+            auto* open = dynamic_cast<juce::Button*> (locate (editor, "cabView1"));
+            REQUIRE (open != nullptr);
+            open->onClick();
+        }
         const auto initial = valueOf (p, id);
         auto* knob = locate (editor, defs[id].id);
         REQUIRE (knob != nullptr);
@@ -353,8 +373,9 @@ TEST_CASE ("hardware controls change attached parameters and recall a post mix",
         REQUIRE (valueOf (p, id) > initial);
     }
     editor.showSection (Section::Cab);
-    auto* key = locate (editor, "cabView0");
+    auto* key = dynamic_cast<juce::Button*> (locate (editor, "cabView0"));
     REQUIRE (key != nullptr);
+    key->onClick();
     const auto initial = valueOf (p, Focus);
     dragControl (*key->getParentComponent(), { 504, 266 }, { 524, 266 });
     REQUIRE (valueOf (p, Focus) == Catch::Approx (initial + 33).margin (.001));
@@ -455,4 +476,93 @@ TEST_CASE ("Gen 2 knobs round-trip and are off when loading a 0.4.3 state", "[ed
     juce::AudioProcessor::copyXmlToBinary (*root.createXml(), old);
     REQUIRE (p.loadPreset (old.getData(), (int) old.getSize()));
     for (int i = AmpDamping; i < Count; ++i) REQUIRE (valueOf (p, i) == 0.f);
+}
+
+TEST_CASE ("Head shortcuts and both cabinet views use the original controls", "[editor][hardware]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    StrataEditor editor (p);
+    p.setCurrentProgram (7);
+    editor.showSection (Section::Amp);
+    editor.refreshFromState();
+    auto key = [&] (const juce::String& id)
+    {
+        auto* button = dynamic_cast<juce::Button*> (locate (editor, id));
+        REQUIRE (button != nullptr);
+        return button;
+    };
+    for (int j : { 1, 2, 0 })
+    {
+        auto* hit = key ("headChoice" + juce::String (j));
+        hit->onClick();
+        REQUIRE (hit->getToggleState());
+        REQUIRE (valueOf (p, Model) == Catch::Approx (j));
+        REQUIRE (valueOf (p, AmpGen2) > .5f);
+        REQUIRE (valueOf (p, Gain) == Catch::Approx (45).margin (.01));
+    }
+    editor.showSection (Section::Cab);
+    auto* mic = key ("cabView0");
+    for (int id : { CabALevel, CabBLevel })
+    {
+        mic->onClick();
+        auto* dial = locate (editor, defs[(size_t) id].id);
+        REQUIRE (dial != nullptr);
+        REQUIRE_FALSE (dial->getParentComponent()->isVisible());
+        const float x = id == CabALevel ? 190.f : 910.f;
+        dragControl (*mic->getParentComponent(), {x,155}, {x,155});
+        REQUIRE (key (id == CabALevel ? "cabView1" : "cabView2")->getToggleState());
+        REQUIRE (dial->getParentComponent()->isVisible());
+        const auto before = valueOf (p, id);
+        auto c = dial->getLocalBounds().toFloat().getCentre();
+        dragControl (*dial,c,c.translated (0,-21));
+        REQUIRE (valueOf (p, id) > before);
+    }
+    REQUIRE (editor.attachedParameterCount() == Count);
+}
+
+TEST_CASE ("Active panel controls can be hit at their centre at three scales", "[editor][hardware]")
+{
+    juce::ScopedJuceInitialiser_GUI gui;
+    StrataProcessor p;
+    StrataEditor editor (p);
+    editor.setVisible (true);
+    for (int w : {840,1120,2240})
+    {
+        editor.setSize (w, juce::roundToInt (686.f * (float) w / 1120.f));
+        for (int page = 1; page <= 6; ++page)
+        {
+            editor.showSection ((Section) page);
+            editor.refreshFromState();
+            for (int mode : { 0,1 })
+            {
+                if (mode && page != 4 && page != 5) continue;
+                if (page == 4 || page == 5)
+                {
+                    auto* view = dynamic_cast<juce::Button*> (locate (editor,
+                        juce::String (page == 4 ? "cabView" : "eqView") + juce::String (mode)));
+                    REQUIRE (view != nullptr);
+                    view->onClick();
+                }
+                int hits = 0;
+                std::function<void (juce::Component&)> visit = [&] (juce::Component& c)
+                {
+                    if (! c.isVisible()) return;
+                    if (dynamic_cast<juce::Slider*> (&c) || dynamic_cast<juce::ComboBox*> (&c) || dynamic_cast<juce::Button*> (&c))
+                    {
+                        const auto pt = editor.getLocalPoint (&c, c.getLocalBounds().getCentre());
+                        if (pt.y < w*145/1120 || pt.y >= w*607/1120) return;
+                        auto* hit = editor.getComponentAt (pt);
+                        INFO (w << " page " << page << " at " << pt.x << " / " << pt.y);
+                        REQUIRE ((hit == &c || c.isParentOf (hit)));
+                        ++hits;
+                        return;
+                    }
+                    for (auto* child : c.getChildren()) visit (*child);
+                };
+                for (auto* child : editor.getChildren()) visit (*child);
+                REQUIRE (hits >= 7);
+            }
+        }
+    }
 }

@@ -23,7 +23,7 @@ struct RenderArgs
 std::optional<RenderArgs> parseArgs (int argc, const char* const* argv, std::string& error);
 
 inline constexpr const char* usage =
-    "usage: strata-render <in.wav> <out.wav> [--preset 0-6] [--set <id>=<value>]... [--block 1-8192] [--ir <file.wav>] [--capture <file.nam>]\n"
+    "usage: strata-render <in.wav> <out.wav> [--preset 0-9] [--set <id>=<value>]... [--block 1-8192] [--ir <file.wav>] [--capture <file.nam>]\n"
     "                     [--input 1|2] [--taps] [--log <file.json>]\n"
     "  --taps  also writes <out>-di.wav, -fx2.wav, -amp.wav and -cab.wav (after FX1, FX2, amp and cab)\n"
     "  --log   writes the input, capture, IR and output hashes and every parameter value as JSON";

@@ -61,6 +61,8 @@ private:
     int lastTarget = -1, lastModel = -1, cacheWidth = 0;
     bool lastCabGen = false, lastGen = false;
     bool enabledStage = true;
+    FaceButton models[3] { FaceButton ("OBSIDIAN"), FaceButton ("COPPER"), FaceButton ("GLASS") };
+    float meterDb = -40;
     float micValue = -1, micStart = 0;
     juce::RangedAudioParameter* draggingMic = nullptr;
 };

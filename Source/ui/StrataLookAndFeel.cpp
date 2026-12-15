@@ -23,13 +23,40 @@ void arc (juce::Graphics& g, juce::Point<float> c, float r, float startDeg, floa
     g.strokePath (p, juce::PathStrokeType (width, juce::PathStrokeType::curved, juce::PathStrokeType::butt));
 }
 
-void bevel (juce::Graphics& g, juce::Point<float> c, float r, juce::Colour from, juce::Colour to, float angleDeg)
-{
-    const auto d = juce::Point<float> (std::cos (angleDeg * degToRad), std::sin (angleDeg * degToRad)) * r;
-    g.setGradientFill (juce::ColourGradient (from, c - d, to, c + d, false));
-    g.fillEllipse (c.x - r, c.y - r, 2 * r, 2 * r);
-}
 
+// Machine the cap once per finish. The pointer, arc, focus and pressed
+// state are rendered independently from the metal so they track automation.
+juce::Image turnedCap (int finish)
+{
+    const juce::int64 key = 0x5354524154410000LL + finish;
+    auto image = juce::ImageCache::getFromHashCode (key);
+    if (image.isValid()) return image;
+    constexpr int size = 160;
+    image = juce::Image (juce::Image::ARGB, size, size, true);
+    {
+        juce::Image::BitmapData pixels (image, juce::Image::BitmapData::writeOnly);
+        juce::Random rng (105);
+        const auto base = hardware::hex (finish == 1 ? 0xf6a46a : finish == 2 ? 0xc3d3de : 0xe7e6df);
+        for (int j = 0; j < size; ++j)
+            for (int i = 0; i < size; ++i)
+            {
+                const float x = ((float) i - 79.5f) / 80, y = ((float) j - 79.5f) / 80;
+                const float r = std::sqrt (x*x + y*y);
+                if (r >= 1.f) continue;
+                const float a = std::atan2 (y, x);
+                const float shine = .46f + .18f * std::cos (a*4 + .4f) - .16f * std::sin (a*2)
+                                  + .07f * std::cos (a*8 + .6f) + .11f * std::cos (a+1.9f);
+                float v = .85f * shine + .12f + .035f * std::sin (r*176);
+                if (finish == 0) v *= .49f;
+                if (r > .93f) v = .49f + .35f * std::cos (a - 1.15f);
+                if (r > .982f) v = .14f;
+                v = juce::jlimit (.02f, .98f, v + .12f * (rng.nextFloat() - .5f));
+                pixels.setPixelColour (i, j, hardware::hex (0x07070a).interpolatedWith (base, v));
+            }
+    }
+    juce::ImageCache::addImageToCache (image, key);
+    return image;
+}
 void disc (juce::Graphics& g, juce::Point<float> c, float r, juce::Colour colour)
 {
     g.setColour (colour);
@@ -56,11 +83,14 @@ void StrataLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
 {
     const bool small = slider.getProperties().getWithDefault ("small", false);
     const bool hot = slider.isMouseOverOrDragging() && slider.isEnabled();
+    const int panel = slider.getProperties().getWithDefault ("panel", -1);
+    const int alloy = slider.getProperties().getWithDefault ("metal", 0);
+    const int finish = panel == 2 ? (alloy == 1 || alloy == 2 ? alloy : 0) : (panel == 0 || panel == 3 ? 3 : 0);
     const auto c = juce::Rectangle<float> ((float) x, (float) y, (float) width, (float) height).getCentre();
     const float r = small ? 19.f : std::min ((float) width, (float) height) * .354f;
     if (! small)
     {
-        const auto scale = r / 37.f;
+        const auto scale = r / 38.5f;
         g.addTransform (juce::AffineTransform::scale (scale, scale, c.x, c.y));
     }
     const float radius = small ? r : 37.f;
@@ -70,17 +100,17 @@ void StrataLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
         disc (g, c.translated (1, 5), radius + (float) i + 2, juce::Colours::black.withAlpha (.12f));
     disc (g, c.translated (0, 3), radius + 2, theme::knobShadowNear);
     if (! small)
-        for (int i = 0; i <= 30; ++i)
+        for (int i = 0; i <= 20; ++i)
         {
-            const float a = 137.0f + 266.0f * (float) i / 30.0f;
-            const bool major = i % 5 == 0;
+            const float a = 137.0f + 266.0f * (float) i / 20.0f;
+            const bool major = i % 2 == 0;
             g.setColour (major ? theme::pale.withAlpha (.84f) : theme::pale.withAlpha (.42f));
-            g.drawLine (juce::Line<float> (onCircle (c, 47, a), onCircle (c, major ? 53.0f : 49.0f, a)), major ? 1.55f : 1.0f);
+            g.drawLine (juce::Line<float> (onCircle (c, 47, a), onCircle (c, major ? 53.0f : 50.0f, a)), major ? 1.55f : 1.0f);
         }
-    const float trackWidth = small ? 2.0f : 4.0f;
+    const float trackWidth = small ? 2.0f : panel == 0 ? 3.9f : 1.5f;
     arc (g, c, radius + 5, 137, 266, theme::knobTrack, trackWidth);
     if (sliderPos > 0)
-        arc (g, c, radius + 5, 137, sliderPos * 266, hot ? theme::emberHot : theme::ember, trackWidth);
+        arc (g, c, radius + 5, 137, sliderPos * 266, hot ? theme::emberHot : panel == 0 ? hardware::hex (0xff4832) : panel == 2 && alloy == 2 ? hardware::hex (0xa5eeff) : theme::ember, trackWidth);
     hardware::chrome (g, c.x, c.y, radius);
     disc (g, c, radius - 1, theme::knobFace);
     if (! small)
@@ -93,18 +123,14 @@ void StrataLookAndFeel::drawRotarySlider (juce::Graphics& g, int x, int y, int w
         }
     }
     hardware::chrome (g, c.x, c.y, radius - 5, true);
-    bevel (g, c, radius - 6, hardware::hex (0x505257), hardware::hex (0x111215), 68);
-    if (! small)
-    {
-        for (int j = 0; j < 11; ++j)
-        {
-            const float size = 8.f + (float) j * 2;
-            g.setColour (juce::Colours::white.withAlpha (.055f));
-            g.drawEllipse (c.x - size, c.y - size, 2 * size, 2 * size, .7f);
-        }
-    }
-    g.setColour (theme::pale);
-    g.drawLine (juce::Line<float> (onCircle (c, radius * 0.37f, angle), onCircle (c, radius - 6, angle)), small ? 2.0f : 4.0f);
+    const auto cap = juce::Rectangle<float> (c.x - radius + 6, c.y - radius + 6, (radius-6)*2, (radius-6)*2);
+    g.setOpacity (1.f);
+    g.drawImage (turnedCap (finish), cap);
+    const juce::Line<float> pointer (onCircle (c, radius * .27f, angle), onCircle (c, radius - 3, angle));
+    g.setColour (hardware::hex (0x08090a).withAlpha (.91f));
+    g.drawLine (pointer, small ? 3.7f : 7.f);
+    g.setColour (panel == 2 && alloy == 0 ? hardware::hex (0xff4937) : theme::pale);
+    g.drawLine (pointer, small ? 1.9f : 3.7f);
 
     if (slider.hasKeyboardFocus (false)) // keyboard focus: thin ember ring outside the scale
     {
@@ -173,15 +199,20 @@ void StrataLookAndFeel::drawButtonBackground (juce::Graphics& g, juce::Button& b
         using namespace hardware;
         const auto cx = (float) b.getWidth() * .5f, cy = 44.f;
         const bool active = b.getToggleState();
-        lamp (g, cx, 8, active, theme::ember);
+        const auto colour = (int) b.getProperties().getWithDefault ("lamp", (int) theme::ember.getARGB());
+        lamp (g, cx, 8, active, C ((juce::uint32) colour));
         circle (g, cx, cy + 5, 23, juce::Colours::black.withAlpha (.34f));
         circle (g, cx, cy, 22, hex (0x151617));
-        chrome (g, cx, cy, 21);
+        juce::Path nut;
+        nut.addPolygon ({cx,cy},6,23,juce::MathConstants<float>::pi / 6);
+        g.setGradientFill (juce::ColourGradient (hex (0xe9e4da), cx,cy-24,hex (0x494948),cx,cy+24,false));
+        g.fillPath (nut);
         circle (g, cx, cy, 18, hex (0x33363a));
         chrome (g, cx, cy, 16, true);
         circle (g, cx, cy + 1, 13, hex (0x1c1c1d));
         chrome (g, cx, cy + (down ? 2.f : -1.f), 12);
-        chrome (g, cx, cy + (down ? 2.f : -2.f), 10, true);
+        g.setOpacity (1.f);
+        g.drawImage (turnedCap (3), Rect { cx-11, cy+(down ? -9.f : -13.f),22,22 });
         if (highlighted || b.hasKeyboardFocus (false))
         {
             g.setColour (theme::emberHot); g.drawEllipse (cx - 23, cy - 23, 46, 46, 1.5f);
@@ -215,11 +246,22 @@ void StrataLookAndFeel::drawToggleButton (juce::Graphics& g, juce::ToggleButton&
     {
         using namespace hardware;
         const bool on = b.getToggleState();
-        const auto r = b.getLocalBounds().toFloat().reduced (3);
-        drawBox (g, r, hex (0x050607), highlighted || b.hasKeyboardFocus (false) ? theme::pale : hex (0x767678));
-        fade (g, r.reduced (5), on ? hex (0xa9200a) : hex (0x5d2218), on ? hex (0xff6935) : hex (0x2d0b08), 3);
-        text (g, "I", r.withHeight (r.getHeight() * .5f), 13, theme::pale);
-        text (g, "O", r.withTrimmedTop (r.getHeight() * .5f), 10, theme::pale);
+        const auto c = b.getLocalBounds().toFloat().getCentre().translated (0, 5);
+        lamp (g, c.x, 9, on, hex (0xfe4629));
+        circle (g, c.x, c.y+2, 17, hex (0x090a0b));
+        chrome (g,c.x,c.y,16);
+        circle (g,c.x,c.y,12,hex (0x151515));
+        chrome (g,c.x,c.y,10,true);
+        const auto tip = c.translated (on ? 6.f : -6.f, on ? 16.f : -16.f);
+        const juce::Line<float> shaft (c,tip);
+        g.setColour (hex (0x272322)); g.drawLine (shaft,10);
+        g.setColour (hex (0xc1b8aa)); g.drawLine (shaft,6);
+        chrome (g,tip.x,tip.y,6);
+        if (highlighted || b.hasKeyboardFocus (false))
+        {
+            g.setColour (theme::emberHot);
+            g.drawEllipse (c.x-19,c.y-19,38,38,1.3f);
+        }
         return;
     }
     // Section power switch: square face with the power symbol.

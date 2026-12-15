@@ -126,7 +126,7 @@ inline void mesh (G& g, Rect r, int step, float opacity)
 
 inline void floor (G& g, bool board)
 {
-    g.setGradientFill (juce::ColourGradient (hex (0x383c40), 537, 53, hex (0x0c0e10), 560, 635, true));
+    g.setGradientFill (juce::ColourGradient (hex (0x292a2c), 537, 53, hex (0x07080b), 560, 635, true));
     g.fillAll();
     if (board)
         for (int i = 0; i < 5; ++i)
@@ -135,7 +135,7 @@ inline void floor (G& g, bool board)
             fade (g, { 0, top, 1120, 14 }, hex (0x050607), hex (0x17191b));
             fill (g, { 0, top + 14, 1120, 1 }, hex (0x44464a));
         }
-    grain (g, { 0, 0, 1120, 462 }, .082f);
+    grain (g, { 0, 0, 1120, 462 }, .104f);
 }
 
 inline void jack (G& g, float x, float y)
@@ -156,34 +156,6 @@ inline void plug (G& g, float x, float y, float direction)
     for (int i = 8; i < 24; i += 3)
         fill (g, { (float) i, -5, 1, 10 }, hex (0x151517));
     fade (g, { 0, -10, 5, 20 }, hex (0xe2e1dd), hex (0x34363a), 1);
-}
-
-inline void pedal (G& g, Rect r, C finish, const juce::String& title, const juce::String& sub)
-{
-    const auto x = r.getX(), y = r.getY(), w = r.getWidth(), h = r.getHeight();
-    shadow (g, r, 17);
-    for (float dx : { 15.f, w - 45 })
-        fill (g, { x + dx, y + h, 30, 10 }, hex (0x040505), 3);
-    plug (g, x + 1, y + 103, -1);
-    plug (g, x + w - 1, y + 103, 1);
-    fade (g, r.withHeight (h + 8), finish.darker (.45f), finish.darker (3.3f), 16);
-    fade (g, r, finish.brighter (1.15f), finish.darker (1.65f), 16);
-    fade (g, r.reduced (2), finish.brighter (.21f), finish.darker (.42f), 14);
-    grain (g, r.reduced (2), .123f, 14);
-    g.setColour (juce::Colours::white.withAlpha (.20f));
-    g.drawRoundedRectangle (r.reduced (7), 11, .85f);
-    for (float dx : { 16.f, w - 16 })
-        for (float dy : { 16.f, h - 16 })
-            screw (g, x + dx, y + dy);
-    text (g, title, { x + 20, y + 13, w - 40, 29 }, 21, hex (0xfff9ea), true, J::centred, .065f);
-    text (g, sub, { x + 16, y + 43, w - 32, 16 }, 10.1f, hex (0xf9eee2), true, J::centred, .19f);
-    for (int i = 0; i < 5; ++i)
-    {
-        const float reach = w * .5f - 54 - (float) i * 7;
-        g.setColour (juce::Colours::white.withAlpha (.26f - .03f * (float) i));
-        g.drawLine (x + 19, r.getBottom() - 67 + (float) i * 5, x + reach, r.getBottom() - 67 + (float) i * 5, 1.3f);
-        g.drawLine (r.getRight() - 19, r.getBottom() - 67 + (float) i * 5, r.getRight() - reach, r.getBottom() - 67 + (float) i * 5, 1.3f);
-    }
 }
 
 inline void speaker (G& g, float x, float y, float r)
@@ -216,7 +188,7 @@ inline void cabinet (G& g, int model)
     for (float x : { 485.f, 635.f })
         for (float y : { 136.f, 266.f })
             if (! compact || y > 200) speaker (g, x, y, 63);
-    mesh (g, r.reduced (18), 3, .46f);
+    grain (g, r.reduced (18), .092f);
     for (float x : { 402.f, 718.f })
         for (float y : { r.getY() + 10, 341.f })
             screw (g, x, y);
@@ -224,46 +196,4 @@ inline void cabinet (G& g, int model)
     text (g, model == 3 ? "IR" : "STRATA", { 525, compact ? 175.f : 187.f, 70, 26 }, 12, hex (0xedd3a1), true, J::centred, .13f);
 }
 
-inline void amp (G& g, int model, bool gen2)
-{
-    const C colours[] = { hex (0xff713b), hex (0xf3b665), hex (0x84e2cf), hex (0xb499ff) };
-    const C light = colours[model];
-    Rect box { 71, 79, 978, 339 };
-    shadow (g, box, 24);
-    for (float x : { 111.f, 918.f }) fade (g, { x, 415, 91, 13 }, hex (0x343435), hex (0x090909), 4);
-    fade (g, box, hex (0x686866), hex (0x050608), 21);
-    fade (g, box.reduced (3), hex (0x373635), hex (0x111113), 19);
-    grain (g, box.reduced (3), .16f, 19);
-    fill (g, box.reduced (24), light.darker (.9f), 7);
-    fill (g, box.reduced (26), hex (0x08090a), 6);
-    Rect grille { 103, 111, 914, 130 };
-    for (int j = 0; j < 5; ++j)
-    {
-        const float x = 213.f + (float) j * 174;
-        g.setGradientFill (juce::ColourGradient (light.darker (.35f), x, 224, hex (0x101214), x, 111, true));
-        g.fillRect (x - 87, 111.f, 174.f, 130.f);
-    }
-    mesh (g, grille, 6, .9f);
-    grain (g, grille, .09f);
-    for (float x : { 91.f, 1029.f })
-        for (float y : { 99.f, 398.f })
-            screw (g, x, y);
-    const char* names[] = { "OBSIDIAN", "COPPER", "GLASS", "CAPTURE" };
-    const auto title = juce::String (names[model]) + (gen2 && model < 3 ? " II" : "");
-    text (g, title, { 277, 139, 566, 73 }, 46, hex (0x030304), true, J::centred, .23f);
-    text (g, title, { 277, 136, 566, 73 }, 46, hex (0xeeeae0), true, J::centred, .23f);
-    fade (g, { 103, 247, 914, 138 }, hex (0x363739), hex (0x191b1d), 5);
-    grain (g, { 103, 247, 914, 138 }, .081f, 4, true);
-    fill (g, { 103, 247, 914, 1.5f }, hex (0x696b6c));
-    jack (g, 160, 314);
-    text (g, "INPUT", { 117, 271, 86, 16 }, 11, theme::pale, true, J::centred, .09f);
-    juce::Path lead;
-    lead.startNewSubPath (160, 317);
-    lead.cubicTo (151, 420, 108, 420, 81, 473);
-    g.setColour (hex (0x060708)); g.strokePath (lead, juce::PathStrokeType (11));
-    g.setColour (hex (0x2d3034)); g.strokePath (lead, juce::PathStrokeType (2));
-    fade (g, { 151, 311, 17, 47 }, hex (0xabaca8), hex (0x121314), 4);
-    for (int i = 0; i < 6; ++i) fill (g, { 153, 335.f + (float) i * 3, 13, 1 }, hex (0x111111));
-    text (g, "POWER", { 897, 347, 99, 18 }, 11, theme::pale, true, J::centred, .1f);
-}
 } // namespace strata::hardware

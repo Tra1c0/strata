@@ -48,7 +48,7 @@ CHUG-Band im EQ und einen Doubler.
 - Regler: senkrecht ziehen, **Shift** für feine Schritte, Mausrad, **Doppelklick** = Standardwert.
   Mit der Tab-Taste lassen sich Regler auswählen und mit den Pfeiltasten verstellen.
 - Wer mit der Maus auf einem Regler verweilt, bekommt eine kurze Erklärung.
-- **Klick auf den Presetnamen** öffnet den Preset-Explorer: Suche, die sieben Werksklänge und eigene
+- **Klick auf den Presetnamen** öffnet den Preset-Explorer: Suche, die zehn Werksklänge und eigene
   Presets aus `Dokumente\Strata Presets` (Unterordner = Kategorien). Ein Klick lädt sofort, die
   Pfeiltasten blättern mit Vorhören. **SAVE AS** speichert (`Ordner/Name` legt eine Kategorie an),
   **DELETE** schiebt eine Datei in den Papierkorb, Esc oder **CLOSE** schließt.
@@ -61,6 +61,13 @@ CHUG-Band im EQ und einen Doubler.
   Eingang speist beide Kanäle der Kette. Die Wahl wird mit dem Projekt gespeichert.
 - **BYPASS** schickt das Eingangssignal unverändert zum Ausgang, beide Kanäle so, wie sie ankommen,
   unabhängig von IN 1 / IN 2 und Transpose.
+
+## Hardware-Oberfläche ab 0.4.5
+
+- Unter AMP wählen OBSIDIAN, COPPER und GLASS direkt das Modell. GEN 2 schaltet die Generation um. Das Auswahlfeld daneben bietet auch Capture. SET INPUT misst vier Sekunden, APPLY übernimmt den vorgeschlagenen Trim.
+- In CAB zeigt MIC beide Quellen und in der Mitte die ausgewählte Box. Eine der äußeren Boxen anklicken oder A bzw. B wählen, um beide Mixer zu öffnen. MIC kehrt zur Übersicht zurück. Das mittlere Mikro waagerecht verschieben, mit Shift fein. Alle drei Mikrofonbilder folgen demselben Parameter.
+- FX1 und die Leiste des Kompressors zeigen den Eingangspegel. Die Zeiger in Copper und Glass folgen dem Ausgangspegel der gesamten Kette.
+- Die Fußtaster in FX3 setzen den Mix des Effekts auf null und stellen beim erneuten Drücken den letzten Wert wieder her. Auch die gesamte Sektion muss eingeschaltet sein.
 
 ## Amp-Captures laden (ab Phase 2)
 

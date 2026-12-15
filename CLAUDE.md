@@ -1,5 +1,7 @@
 # Strata · Übergaben
 
+**0.4.5 · Hardware-Oberfläche** [Übergabe, Bedienung und Prüfungen](docs/handoff/2026-12-15-hardware-ui.md). Baut auf 2721cb5 auf. Nur Darstellung und Bedienung. DSP, 118 Parameter und gespeicherter Zustand bleiben gleich.
+
 **0.4.4 · Amp Gen 2** [Änderungen, Bedienung, Tests und offene Fragen](docs/handoff/2026-12-14-amp-gen2.md). Die neuen Werksprogramme 7 bis 9 mit unverändertem Input vergleichen. AMP und CAB haben getrennte Gen-2-Schalter. Die Pegelkorrektur für Glass II ist im Abschnitt „Korrektur nach dem ersten Build“ dokumentiert.
 
 **Capture Lab** Die [Dateivorschau](https://github.com/Tra1c0/strata/tree/codex/capture-lab-preview) lebt auf einem eigenen Branch. Beim Merge alte Manifeste berücksichtigen. [Bauauftrag](docs/capture-lab/Bauauftrag.md) und [Lückenprotokoll](docs/capture-lab/Lueckenprotokoll.md) bleiben gültig.
